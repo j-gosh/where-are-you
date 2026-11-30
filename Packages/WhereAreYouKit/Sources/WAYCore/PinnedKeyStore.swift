@@ -32,6 +32,8 @@ public protocol PinnedKeyStore: Sendable {
     func pins(for account: String) throws -> [String: PinnedKey]
     /// `nil` removes the pin.
     func setPin(_ pin: PinnedKey?, forFriend friendUid: String, account: String) throws
+    /// Removes every pin for an account, e.g. once it's deleted. Not an error if there are none.
+    func deletePins(for account: String) throws
 }
 
 /// Keeps pins in the shared Keychain group, so the app and the Messages extension agree, and
@@ -57,6 +59,10 @@ public struct KeychainPinnedKeyStore: PinnedKeyStore {
         pins[friendUid] = pin
         try item.write(JSONEncoder().encode(pins), account: account)
     }
+
+    public func deletePins(for account: String) throws {
+        try item.delete(account: account)
+    }
 }
 
 /// For previews and tests.
@@ -71,5 +77,9 @@ public final class InMemoryPinnedKeyStore: PinnedKeyStore {
 
     public func setPin(_ pin: PinnedKey?, forFriend friendUid: String, account: String) throws {
         storage.withLock { $0[account, default: [:]][friendUid] = pin }
+    }
+
+    public func deletePins(for account: String) throws {
+        _ = storage.withLock { $0.removeValue(forKey: account) }
     }
 }

@@ -44,7 +44,8 @@ struct AppDependencies {
                 session: nil,
                 locationService: locationService,
                 addressLookup: GeocoderAddressLookup(),
-                makeFriendsRepository: { _ in FixtureFriendsRepository(friends: []) },
+                // RootView only builds signed-in screens when there's a session.
+                makeFriendsRepository: { _ in preconditionFailure("No backend, so no signed-in account") },
                 sharing: nil,
                 alerts: nil,
                 push: nil
@@ -55,6 +56,8 @@ struct AppDependencies {
         let accounts = FirebaseAccountBackend()
         let friends = FirebaseFriendsBackend()
         let keyStore = KeychainKeyStore(accessGroup: keychainGroup)
+        let pins = KeychainPinnedKeyStore(accessGroup: keychainGroup)
+        let directory = KeychainFriendDirectoryStore(accessGroup: keychainGroup)
         let deviceId = DeviceIdentity.current()
         let accountProvider = AccountProvider(auth: auth, accounts: accounts, keyStore: keyStore)
         let isUsingEmulator = if case .emulator = mode { true } else { false }
@@ -69,8 +72,8 @@ struct AppDependencies {
                     account: account,
                     backend: friends,
                     accounts: accounts,
-                    pins: KeychainPinnedKeyStore(accessGroup: keychainGroup),
-                    directory: KeychainFriendDirectoryStore(accessGroup: keychainGroup)
+                    pins: pins,
+                    directory: directory
                 )
             },
             sharing: SharingService(
@@ -83,7 +86,9 @@ struct AppDependencies {
             ),
             alerts: AlertService(accountProvider: accountProvider, backend: FirebaseAlertsBackend(), accounts: accounts, geofences: CoreLocationGeofences.shared),
             // Pushes need a real project; the emulators don't deliver them.
-            push: PushService(registrar: isUsingEmulator ? nil : FirebasePushBackend(), deviceId: deviceId, accountProvider: accountProvider)
+            push: PushService(registrar: isUsingEmulator ? nil : FirebasePushBackend(), deviceId: deviceId, accountProvider: accountProvider),
+            pins: pins,
+            directory: directory
         )
     }
 
@@ -96,13 +101,18 @@ struct AppDependencies {
         makeFriendsRepository: @escaping @MainActor (Account) -> any FriendsRepository,
         sharing: SharingService,
         alerts: AlertService,
-        push: PushService
+        push: PushService,
+        pins: PinnedKeyStore,
+        directory: FriendDirectoryStore
     ) -> AppDependencies {
         session.onAccountChange = { [accountProvider] account in
             accountProvider.set(account)
         }
         session.willSignOut = { [push] uid in
             await push.unregister(uid: uid)
+        }
+        session.didSignOut = { [pins, directory] uid, reason in
+            AppDependencies.clearLocalData(for: uid, reason: reason, pins: pins, directory: directory)
         }
         locationService.onLocation = { [weak sharing] location, isApproximate in
             Task { await sharing?.handleForeground(location, isApproximate: isApproximate) }
@@ -120,6 +130,22 @@ struct AppDependencies {
             alerts: alerts,
             push: push
         )
+    }
+
+    /// Removes what this device keeps about an account's friends once it leaves the device.
+    /// Pins outlive a plain sign-out, so verified keys stay verified after signing back in.
+    static func clearLocalData(for uid: String, reason: SessionModel.SignOutReason, pins: PinnedKeyStore, directory: FriendDirectoryStore) {
+        do {
+            try directory.deleteDirectory(for: uid)
+        } catch {
+            Logger.session.error("Removing the friend directory failed: \(error.localizedDescription, privacy: .public)")
+        }
+        guard reason == .accountDeleted else { return }
+        do {
+            try pins.deletePins(for: uid)
+        } catch {
+            Logger.session.error("Removing pinned keys failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// From Config/App-Info.plist. `nil` if the build setting didn't expand.

@@ -29,6 +29,12 @@ final class SessionModel {
         case failed(String)
     }
 
+    /// Why an account left this device.
+    enum SignOutReason: Equatable {
+        case signedOut
+        case accountDeleted
+    }
+
     private(set) var phase: Phase = .loading
     /// Set while `phase` is `.ready`.
     private(set) var account: Account?
@@ -43,7 +49,12 @@ final class SessionModel {
     /// Told about every change to `account`, so services can start or stop.
     @ObservationIgnored var onAccountChange: ((Account?) -> Void)?
     /// Runs before signing out, while the account can still write (e.g. to unregister pushes).
-    @ObservationIgnored var willSignOut: ((String) async -> Void)?
+    /// Sign-out waits for it at most `signOutCleanupTimeout`, since it needs the network.
+    @ObservationIgnored var willSignOut: (@MainActor @Sendable (String) async -> Void)?
+    /// Runs once an account has signed out or been deleted, to clear what this device keeps
+    /// for it.
+    @ObservationIgnored var didSignOut: ((String, SignOutReason) -> Void)?
+    @ObservationIgnored var signOutCleanupTimeout: Duration = .seconds(5)
 
     @ObservationIgnored private let auth: AuthBackend
     @ObservationIgnored private let accountBackend: AccountBackend
@@ -212,14 +223,27 @@ final class SessionModel {
     }
 
     func signOut() async {
-        if let uid = currentUID {
-            await willSignOut?(uid)
+        isWorking = true
+        defer { isWorking = false }
+        let uid = currentUID
+        if let uid, let willSignOut {
+            do {
+                try await withTimeout(signOutCleanupTimeout) { await willSignOut(uid) }
+            } catch {
+                // Usually offline. Sign out anyway rather than leave the user stuck; pushes that
+                // still arrive can't be read once the friend directory is cleared below.
+                Logger.session.notice("Signing out before cleanup finished: \(String(describing: error), privacy: .public)")
+            }
         }
         do {
             try auth.signOut()
         } catch {
             Logger.session.error("Sign out failed: \(error.localizedDescription, privacy: .public)")
             actionError = String(localized: "Couldn't sign out. Please try again.")
+            return
+        }
+        if let uid {
+            didSignOut?(uid, .signedOut)
         }
     }
 
@@ -254,6 +278,7 @@ final class SessionModel {
         } catch {
             Logger.session.error("Sign out after deletion failed: \(error.localizedDescription, privacy: .public)")
         }
+        didSignOut?(uid, .accountDeleted)
         userDidChange(to: nil)
     }
 
@@ -268,7 +293,7 @@ final class SessionModel {
             return
         } catch {
             Logger.session.error("\(failureMessage, privacy: .public) \(error.localizedDescription, privacy: .public)")
-            actionError = "\(failureMessage) \(error.localizedDescription)"
+            actionError = "\(failureMessage) \(UserFacingMessage.text(for: error))"
         }
     }
 }

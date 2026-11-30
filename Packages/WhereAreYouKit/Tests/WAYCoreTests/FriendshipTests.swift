@@ -237,4 +237,16 @@ struct InMemoryPinnedKeyStoreTests {
         try store.setPin(nil, forFriend: "olivia", account: "me")
         #expect(try store.pins(for: "me").isEmpty)
     }
+
+    @Test func deletingPinsClearsOneAccount() throws {
+        let store = InMemoryPinnedKeyStore()
+        let pin = PinnedKey(keyId: "key", trust: .compared)
+        try store.setPin(pin, forFriend: "olivia", account: "me")
+        try store.setPin(pin, forFriend: "olivia", account: "someone-else")
+
+        try store.deletePins(for: "me")
+
+        #expect(try store.pins(for: "me").isEmpty)
+        #expect(try store.pins(for: "someone-else") == ["olivia": pin])
+    }
 }

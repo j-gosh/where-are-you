@@ -57,6 +57,23 @@ struct KeychainKeyStoreTests {
         #expect(try store.identityKey(for: "alice")?.publicIdentity == alice.publicIdentity)
     }
 
+    @Test func deletingPinsRemovesThemForOneAccountOnly() throws {
+        let pins = KeychainPinnedKeyStore(service: "WhereAreYou.Tests.\(UUID().uuidString)", synchronizable: false)
+        defer {
+            try? pins.deletePins(for: "alice")
+            try? pins.deletePins(for: "bob")
+        }
+        let pin = PinnedKey(keyId: "key", trust: .compared)
+        try pins.setPin(pin, forFriend: "carol", account: "alice")
+        try pins.setPin(pin, forFriend: "carol", account: "bob")
+
+        try pins.deletePins(for: "alice")
+        try pins.deletePins(for: "alice")
+
+        #expect(try pins.pins(for: "alice").isEmpty)
+        #expect(try pins.pins(for: "bob")["carol"] == pin)
+    }
+
     @Test func deletingMissingKeyIsNotAnError() throws {
         try makeStore(synchronizable: true).deleteIdentityKey(for: "nobody")
     }
