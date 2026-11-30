@@ -111,7 +111,7 @@ final class MessagesModel {
             try await insertMessage(message)
         } catch {
             Self.logger.error("Sending an invite failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingMessage.text(for: error)
         }
     }
 
@@ -123,7 +123,7 @@ final class MessagesModel {
             acceptStatus = .accepted
         } catch {
             Self.logger.error("Accepting an invite failed: \(error.localizedDescription, privacy: .public)")
-            acceptStatus = .failed(error.localizedDescription)
+            acceptStatus = .failed(UserFacingMessage.text(for: error))
         }
     }
 
@@ -169,3 +169,23 @@ final class MessagesModel {
         )
     }
 }
+
+#if DEBUG
+extension MessagesModel {
+    /// A model in a fixed state, for previews. It has no account or services, so sending
+    /// and accepting do nothing.
+    static func preview(state: State, inviterName: String? = nil, acceptStatus: AcceptStatus = .idle) -> MessagesModel {
+        let model = MessagesModel()
+        model.state = state
+        model.acceptStatus = acceptStatus
+        if let inviterName {
+            do {
+                model.selectedInvite = try InviteLink(token: InviteLink.generateToken(), inviterKeyId: IdentityKey.generate().publicIdentity.keyId, inviterName: inviterName)
+            } catch {
+                logger.error("Making a preview invite failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return model
+    }
+}
+#endif

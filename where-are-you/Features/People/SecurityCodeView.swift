@@ -34,7 +34,7 @@ struct SecurityCodeView: View {
                             do {
                                 try friendsStore.markKeyVerified(friend.id)
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = UserFacingMessage.text(for: error)
                             }
                         }
                     }
@@ -43,14 +43,7 @@ struct SecurityCodeView: View {
                 }
             }
             .navigationTitle("Security Code")
-            .alert(
-                "Couldn't Save",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-            ) {
-                Button("OK") {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert(title: "Couldn't Save", $errorMessage)
         } else {
             ContentUnavailableView(
                 "Security Code Unavailable",
@@ -78,3 +71,13 @@ struct SecurityCodeView: View {
         .accessibilityIdentifier("securityCodeDigits")
     }
 }
+
+#if DEBUG
+#Preview {
+    NavigationStack {
+        SecurityCodeView(friendID: Showcase.maya)
+    }
+    .previewDependencies()
+    .previewFriends()
+}
+#endif

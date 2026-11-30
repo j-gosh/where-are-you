@@ -84,7 +84,7 @@ struct AcceptInviteView: View {
         case .ready, .accepting:
             String(localized: "You'll see each other's names. Sharing your location is up to you, friend by friend.")
         case .accepted:
-            String(localized: "They'll appear in People. Their encryption key was checked against the invite.")
+            String(localized: "They'll appear in People. Everything you share with each other is end-to-end encrypted.")
         case .failed(let message):
             message
         }
@@ -96,7 +96,16 @@ struct AcceptInviteView: View {
             try await friendsStore.acceptInvite(link)
             status = .accepted
         } catch {
-            status = .failed(error.localizedDescription)
+            status = .failed(UserFacingMessage.text(for: error))
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    if let invite = Showcase.invite {
+        AcceptInviteView(link: invite)
+            .previewFriends()
+    }
+}
+#endif
