@@ -1,7 +1,548 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ isn't sharing their location with you." : {
 
+    },
+    "%@ sees your location only while this is on." : {
+
+    },
+    "%@ will be told you set this alert and can remove it. Their phone checks the place, so the server never learns where it is." : {
+
+    },
+    "%@'s security code changed. That's normal after they reinstall or reset their key, but compare codes if you weren't expecting it." : {
+
+    },
+    "A friend" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Accept This Invite?" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add Friend" : {
+
+    },
+    "Add Location Alert" : {
+
+    },
+    "Add me on Where Are You with this invite code: %@" : {
+
+    },
+    "Address" : {
+
+    },
+    "Alerts from %@" : {
+
+    },
+    "Alerts on You" : {
+
+    },
+    "Allow" : {
+
+    },
+    "Allow Friends to Set Alerts" : {
+
+    },
+    "Allow location access to see yourself on the map." : {
+
+    },
+    "Allow Notifications" : {
+
+    },
+    "Another Device" : {
+
+    },
+    "Apple didn't return an identity token." : {
+
+    },
+    "Apple didn't return the code needed to finish deleting your account." : {
+
+    },
+    "Approximate location" : {
+
+    },
+    "Arrive and leave alerts" : {
+
+    },
+    "Arrives" : {
+
+    },
+    "Arriving at %@" : {
+
+    },
+    "Avatar" : {
+
+    },
+    "Become friends with %@?" : {
+
+    },
+    "Can't find your location right now." : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Changed" : {
+
+    },
+    "Check your connection and try again." : {
+
+    },
+    "Checked by Invite" : {
+
+    },
+    "Choose who sees your location from each friend's page. Locations are end-to-end encrypted." : {
+
+    },
+    "Color" : {
+
+    },
+    "Compare Codes" : {
+
+    },
+    "Compare codes with %@ to make sure your connection is private." : {
+
+    },
+    "Compare these numbers with %@ in person or on a call. If they match on both phones, nobody else can read what you share with each other." : {
+
+    },
+    "Connected to the local Firebase emulators." : {
+
+    },
+    "Continue" : {
+
+    },
+    "Copy Code" : {
+
+    },
+    "Couldn't Connect" : {
+
+    },
+    "Couldn't Continue" : {
+
+    },
+    "Couldn't create a new key." : {
+
+    },
+    "Couldn't delete your account." : {
+
+    },
+    "Couldn't Load Friends" : {
+
+    },
+    "Couldn't read this alert." : {
+
+    },
+    "Couldn't remove %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn't remove %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "Couldn't Save" : {
+
+    },
+    "Couldn't save your profile." : {
+
+    },
+    "Couldn't set up your account. Check your connection and try again." : {
+
+    },
+    "Couldn't sign in." : {
+
+    },
+    "Couldn't sign out. Please try again." : {
+
+    },
+    "Create a new encryption key?" : {
+
+    },
+    "Create Invite Code" : {
+
+    },
+    "Create New Key" : {
+
+    },
+    "Create Your Profile" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete Account" : {
+
+    },
+    "Delete your account?" : {
+
+    },
+    "Directions" : {
+
+    },
+    "Dismiss" : {
+
+    },
+    "Distance" : {
+
+    },
+    "Done" : {
+
+    },
+    "Each code works once and expires after 3 days. Send it privately: anyone with it can become your friend." : {
+
+    },
+    "Edit name and avatar" : {
+
+    },
+    "Edit Profile" : {
+
+    },
+    "Encryption" : {
+
+    },
+    "End-to-end encrypted" : {
+
+    },
+    "Friend" : {
+
+    },
+    "Friends only see updates while Where Are You is open. Allow location access \"Always\" to keep sharing in the background." : {
+
+    },
+    "From %@ on Where Are You" : {
+
+    },
+    "Get a notification when %@ arrives at or leaves a place. Swipe an alert to delete it." : {
+
+    },
+    "Get notified when friends arrive at or leave places you choose. Notifications are decrypted on this device." : {
+
+    },
+    "Have a Code?" : {
+
+    },
+    "Hybrid" : {
+
+    },
+    "Initials" : {
+
+    },
+    "Invite Code" : {
+
+    },
+    "Invite friends to see each other here." : {
+
+    },
+    "Invite to share locations" : {
+
+    },
+    "Invite with Messages" : {
+
+    },
+    "iOS can watch %lld places at a time, so %lld of these aren't active. Remove some to activate the rest." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "iOS can watch %1$lld places at a time, so %2$lld of these aren't active. Remove some to activate the rest."
+          }
+        }
+      }
+    },
+    "Key ID" : {
+
+    },
+    "Know when a friend gets home safe." : {
+
+    },
+    "Leaves" : {
+
+    },
+    "Leaving %@" : {
+
+    },
+    "Let %@ Set Alerts on You" : {
+
+    },
+    "Let's share locations" : {
+
+    },
+    "Loading" : {
+
+    },
+    "Loading their encryption key." : {
+
+    },
+    "Location access is off. Turn it on in Settings to see yourself on the map." : {
+
+    },
+    "Location access is restricted on this device." : {
+
+    },
+    "Location Alert" : {
+
+    },
+    "Location Alerts" : {
+
+    },
+    "Location not available" : {
+
+    },
+    "Location Sharing" : {
+
+    },
+    "Map Style" : {
+
+    },
+    "Mark as Verified" : {
+
+    },
+    "Messages isn't available on this device. Use an invite code instead." : {
+
+    },
+    "Move the map to put the pin on the place." : {
+
+    },
+    "My Location" : {
+
+    },
+    "Name" : {
+
+    },
+    "No Friends Yet" : {
+
+    },
+    "No one has set an alert on you." : {
+
+    },
+    "Not a Friend" : {
+
+    },
+    "Not Configured" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Not Set" : {
+
+    },
+    "Not sharing their location" : {
+
+    },
+    "Not Verified" : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Notify Me" : {
+
+    },
+    "Notify Me When %@" : {
+
+    },
+    "Now" : {
+
+    },
+    "OK" : {
+
+    },
+    "On Where Are You" : {
+
+    },
+    "Only friends you share with see your name and avatar. They're end-to-end encrypted." : {
+
+    },
+    "Only mark the code as verified after checking every group with %@." : {
+
+    },
+    "Only the friends you choose can see where you are. Not even the server can." : {
+
+    },
+    "Paste an invite code" : {
+
+    },
+    "People" : {
+
+    },
+    "Place name, like Home" : {
+
+    },
+    "Precise Location is off, so your location is approximate." : {
+
+    },
+    "Radius: %@" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove %@?" : {
+
+    },
+    "Remove Friend" : {
+
+    },
+    "Satellite" : {
+
+    },
+    "Save" : {
+
+    },
+    "Security Code" : {
+
+    },
+    "Security code changed" : {
+
+    },
+    "Security Code Unavailable" : {
+
+    },
+    "See where your friends are, privately." : {
+
+    },
+    "Sends an invite bubble. The first person to tap it can accept." : {
+
+    },
+    "Setting up encryption…" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Share Code" : {
+
+    },
+    "Share in the Background" : {
+
+    },
+    "Share My Location" : {
+
+    },
+    "Share with each friend separately, and stop whenever you like." : {
+
+    },
+    "Show Everyone" : {
+
+    },
+    "Show Your Location" : {
+
+    },
+    "Sign in with Apple didn't work. Please try again." : {
+
+    },
+    "Sign in with Apple is already in progress." : {
+
+    },
+    "Sign Out" : {
+
+    },
+    "Something Went Wrong" : {
+
+    },
+    "Standard" : {
+
+    },
+    "Status" : {
+
+    },
+    "That doesn't look like an invite code. Check that you copied all of it." : {
+
+    },
+    "Their encryption key hasn't loaded yet." : {
+
+    },
+    "Their encryption key hasn't loaded yet. Try again in a moment." : {
+
+    },
+    "Their latest update couldn't be read." : {
+
+    },
+    "They'll appear in People. Their encryption key was checked against the invite." : {
+
+    },
+    "This build has no Firebase configuration. Add GoogleService-Info.plist to the where-are-you folder and rebuild. The README explains how." : {
+
+    },
+    "This Device" : {
+
+    },
+    "This permanently deletes your profile, your friends list, and everything you've shared. You'll confirm with Apple first. It can't be undone." : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Turn On Notifications in Settings" : {
+
+    },
+    "Unavailable" : {
+
+    },
+    "Updated %@" : {
+
+    },
+    "Use This Device as My Location" : {
+
+    },
+    "Verified" : {
+
+    },
+    "Waiting for an update encrypted with your current keys." : {
+
+    },
+    "Waiting for them to finish connecting." : {
+
+    },
+    "Waiting for Your Encryption Key" : {
+
+    },
+    "Where Are You" : {
+
+    },
+    "Where Are You uses your location to show you on the map. Friends only see it if you choose to share with them." : {
+
+    },
+    "You and this person are no longer friends." : {
+
+    },
+    "You'll see each other's names. Sharing your location is up to you, friend by friend." : {
+
+    },
+    "You'll stop seeing each other, and any alerts either of you set are deleted. You can invite them again later." : {
+
+    },
+    "You're Friends" : {
+
+    },
+    "You're in control" : {
+
+    },
+    "You've used Where Are You on another device. Its encryption key reaches this device through iCloud Keychain, and it hasn't arrived yet. Check that iCloud Keychain is on in Settings, then try again." : {
+
+    },
+    "Your device tells these friends when you arrive or leave. Swipe to remove one." : {
+
+    },
+    "Your name" : {
+
+    },
+    "Your other devices will switch to the new key. You'll set up your profile again, and friends' locations appear once they next update." : {
+
+    },
+    "Your profile and locations are encrypted on this device with this key. It reaches your other devices through iCloud Keychain." : {
+
+    }
   },
   "version" : "1.0"
 }
