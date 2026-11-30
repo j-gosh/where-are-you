@@ -15,6 +15,11 @@ DEVELOPMENT_TEAM =
 // rides in the URL fragment, which never reaches this server. ($() keeps "//" from starting a comment.)
 INVITE_LANDING_URL = https:/$()/github.com/ItsYaBoyJG/where-are-you
 
+// Linked from Settings › About. Leave empty to hide the row. A support address can be a
+// mailto: link.
+PRIVACY_POLICY_URL =
+SUPPORT_URL =
+
 IPHONEOS_DEPLOYMENT_TARGET = 18.0
 SWIFT_VERSION = 6.0
 

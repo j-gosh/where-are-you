@@ -33,5 +33,9 @@
 	<string>$(KEYCHAIN_ACCESS_GROUP)</string>
 	<key>WAYInviteLandingURL</key>
 	<string>$(INVITE_LANDING_URL)</string>
+	<key>WAYPrivacyPolicyURL</key>
+	<string>$(PRIVACY_POLICY_URL)</string>
+	<key>WAYSupportURL</key>
+	<string>$(SUPPORT_URL)</string>
 </dict>
 </plist>

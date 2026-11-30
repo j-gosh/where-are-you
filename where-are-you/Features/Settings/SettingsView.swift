@@ -33,20 +33,27 @@ struct SettingsView: View {
                         .accessibilityIdentifier("editProfile")
                     }
 
+                    PendingSyncNotice()
                     LocationSharingSection()
                     NotificationsSection()
                     AlertsOnYouSection()
+                }
 
-                    Section {
-                        LabeledContent("Key ID") {
-                            Text(current.identity.publicIdentity.keyId)
-                                .font(.footnote.monospaced())
-                                .textSelection(.enabled)
+                Section("About") {
+                    LabeledContent("Version", value: AppLinks.version())
+                    if let keyId = session.account?.identity.publicIdentity.keyId {
+                        NavigationLink("Encryption") {
+                            EncryptionView(keyId: keyId)
                         }
-                    } header: {
-                        Text("Encryption")
-                    } footer: {
-                        Text("Your profile and locations are encrypted on this device with this key. It reaches your other devices through iCloud Keychain.")
+                    }
+                    if let url = AppLinks.privacyPolicy() {
+                        Link("Privacy Policy", destination: url)
+                    }
+                    if let url = AppLinks.support() {
+                        Link("Contact Support", destination: url)
+                    }
+                    NavigationLink("Acknowledgements") {
+                        AcknowledgementsView()
                     }
                 }
 
@@ -92,7 +99,6 @@ struct SettingsView: View {
 private struct LocationSharingSection: View {
     @Environment(SharingService.self) private var sharing
     @Environment(LocationService.self) private var locationService
-    @Environment(\.openURL) private var openURL
     @State private var errorMessage: String?
 
     var body: some View {
@@ -110,31 +116,27 @@ private struct LocationSharingSection: View {
 
             if sharing.settings.isEnabled {
                 LabeledContent("My Location", value: deviceDescription)
-                if !sharing.isThisDeviceActive {
+                if sharing.isThisDeviceActive {
+                    LocationAccessButton(upgradeTitle: "Share in the Background")
+                } else {
                     Button("Use This Device as My Location") {
                         perform { try await sharing.useThisDevice() }
-                    }
-                }
-                if locationService.authorization != .always {
-                    Button("Share in the Background") {
-                        if locationService.authorization == .whenInUse {
-                            locationService.requestAlwaysAuthorization()
-                        } else if let url = URL(string: UIApplication.openSettingsURLString) {
-                            openURL(url)
-                        }
                     }
                 }
             }
         } header: {
             Text("Location Sharing")
         } footer: {
-            if sharing.settings.isEnabled && locationService.authorization != .always {
-                Text("Friends only see updates while Where Are You is open. Allow location access \"Always\" to keep sharing in the background.")
-            } else {
-                Text("Choose who sees your location from each friend's page. Locations are end-to-end encrypted.")
-            }
+            Text(footer)
         }
-        .errorAlert($errorMessage)
+        .errorAlert(title: "Couldn't Update Sharing", $errorMessage)
+    }
+
+    private var footer: String {
+        if sharing.settings.isEnabled, sharing.isThisDeviceActive, let problem = locationService.authorization.sharingProblem {
+            return problem
+        }
+        return String(localized: "Choose who sees your location from each friend's page. Locations are end-to-end encrypted.")
     }
 
     private var deviceDescription: String {
@@ -150,7 +152,7 @@ private struct LocationSharingSection: View {
             do {
                 try await action()
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = UserFacingMessage.text(for: error)
             }
         }
     }
@@ -172,7 +174,7 @@ private struct NotificationsSection: View {
                         do {
                             try await alerts.updatePreferences { $0.receiveAlerts = isOn }
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = UserFacingMessage.text(for: error)
                         }
                     }
                 }
@@ -197,7 +199,7 @@ private struct NotificationsSection: View {
             Text("Get notified when friends arrive at or leave places you choose. Notifications are decrypted on this device.")
         }
         .task { await push.refreshPermission() }
-        .errorAlert($errorMessage)
+        .errorAlert(title: "Couldn't Update Notifications", $errorMessage)
     }
 }
 
@@ -205,6 +207,7 @@ private struct NotificationsSection: View {
 private struct AlertsOnYouSection: View {
     @Environment(AlertService.self) private var alerts
     @Environment(FriendsStore.self) private var friendsStore
+    @Environment(LocationService.self) private var locationService
     @State private var errorMessage: String?
 
     var body: some View {
@@ -216,7 +219,7 @@ private struct AlertsOnYouSection: View {
                         do {
                             try await alerts.updatePreferences { $0.allowAlertsOnMe = isOn }
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = UserFacingMessage.text(for: error)
                         }
                     }
                 }
@@ -224,6 +227,10 @@ private struct AlertsOnYouSection: View {
             if alerts.alertsOnMe.isEmpty {
                 Text("No one has set an alert on you.")
                     .foregroundStyle(.secondary)
+            } else if alerts.preferences.allowAlertsOnMe, locationService.authorization != .always {
+                // Region monitoring only runs with Always access.
+                Label("These alerts only work when location access is set to Always.", systemImage: "exclamationmark.triangle")
+                LocationAccessButton(upgradeTitle: "Allow Location Access Always")
             }
             ForEach(alerts.alertsOnMe) { alert in
                 VStack(alignment: .leading, spacing: 2) {
@@ -239,7 +246,7 @@ private struct AlertsOnYouSection: View {
                             do {
                                 try await alerts.removeAlertOnMe(alert.id)
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = UserFacingMessage.text(for: error)
                             }
                         }
                     }
@@ -254,7 +261,46 @@ private struct AlertsOnYouSection: View {
                 Text("Your device tells these friends when you arrive or leave. Swipe to remove one.")
             }
         }
-        .errorAlert($errorMessage)
+        .errorAlert(title: "Couldn't Update Alerts", $errorMessage)
+    }
+}
+
+/// How the user's data is protected, and the ID of their key.
+private struct EncryptionView: View {
+    let keyId: String
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Key ID") {
+                    Text(keyId)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                }
+            } footer: {
+                Text("Your name, avatar, locations and alerts are encrypted on this device before they're sent, and only the friends you choose can read them. Your key reaches your other devices through iCloud Keychain.")
+            }
+        }
+        .navigationTitle("Encryption")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension LocationAuthorization {
+    /// Why friends can't always see the user's location with this permission, or `nil`.
+    var sharingProblem: String? {
+        switch self {
+        case .always:
+            nil
+        case .whenInUse:
+            String(localized: "Friends only see updates while Where Are You is open. Allow location access \"Always\" to keep sharing in the background.")
+        case .notDetermined:
+            String(localized: "Allow location access so friends can see where you are.")
+        case .denied:
+            String(localized: "Location access is off for Where Are You, so friends can't see where you are.")
+        case .restricted:
+            String(localized: "Location access is restricted on this device, so friends can't see where you are.")
+        }
     }
 }
 
@@ -268,16 +314,10 @@ extension AlertRequest {
     }
 }
 
-extension View {
-    /// A plain "Something Went Wrong" alert for an optional message.
-    func errorAlert(_ message: Binding<String?>) -> some View {
-        alert(
-            "Something Went Wrong",
-            isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })
-        ) {
-            Button("OK") {}
-        } message: {
-            Text(message.wrappedValue ?? "")
-        }
-    }
+#if DEBUG
+#Preview {
+    SettingsView()
+        .previewDependencies()
+        .previewFriends()
 }
+#endif

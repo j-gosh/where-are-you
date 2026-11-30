@@ -5,3 +5,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 
 // Bundle IDs must be unique to your team, so forks need their own prefix.
 BUNDLE_ID_PREFIX = com.example
+
+// Optional: your own pages, shown in Settings › About. ($() keeps "//" from starting a comment.)
+// PRIVACY_POLICY_URL = https:/$()/example.com/privacy
+// SUPPORT_URL = mailto:support@example.com
