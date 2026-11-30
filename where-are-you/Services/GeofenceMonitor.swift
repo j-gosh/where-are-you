@@ -28,17 +28,19 @@ protocol GeofenceMonitoring: Sendable {
 actor CoreLocationGeofences: GeofenceMonitoring {
     static let shared = CoreLocationGeofences()
 
-    private var monitor: CLMonitor?
+    /// A task, not the monitor itself: the actor is reentrant while `CLMonitor` is created, so
+    /// callers arriving then must await the same creation rather than start a second one.
+    private var monitorTask: Task<CLMonitor, Never>?
 
     private init() {}
 
     private func currentMonitor() async -> CLMonitor {
-        if let monitor {
-            return monitor
+        if let monitorTask {
+            return await monitorTask.value
         }
-        let monitor = await CLMonitor("WhereAreYouAlerts")
-        self.monitor = monitor
-        return monitor
+        let task = Task { await CLMonitor("WhereAreYouAlerts") }
+        monitorTask = task
+        return await task.value
     }
 
     func monitoredIDs() async -> Set<String> {
