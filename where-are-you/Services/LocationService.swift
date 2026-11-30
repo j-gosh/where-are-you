@@ -80,8 +80,23 @@ final class LocationService {
 
     /// Asks to upgrade to Always. iOS shows this prompt at most once; after that the user has to use Settings.
     func requestAlwaysAuthorization() {
+        if authorization == .whenInUse {
+            UserDefaults.standard.set(true, forKey: Self.askedForAlwaysKey)
+        }
         provider.requestAlwaysAuthorization()
     }
+
+    /// Whether `requestAlwaysAuthorization()` can still show a prompt. Once it can't, only
+    /// Settings can change the permission.
+    var canAskForAlways: Bool {
+        switch authorization {
+        case .notDetermined: true
+        case .whenInUse: !UserDefaults.standard.bool(forKey: Self.askedForAlwaysKey)
+        case .always, .denied, .restricted: false
+        }
+    }
+
+    private static let askedForAlwaysKey = "location.askedForAlways"
 
     private func authorizationDidChange() {
         authorization = provider.authorization
