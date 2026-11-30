@@ -13,7 +13,7 @@ User-facing docs:
 - `CONTRIBUTING.md` and `SECURITY.md`.
 - `LICENSE` (MIT).
 
-Keep the README's server-visibility table and limitations accurate whenever the data model or crypto changes.
+Keep the README's server-visibility table, App Store privacy table (which must match `where-are-you/Resources/PrivacyInfo.xcprivacy`) and limitations accurate whenever the data model or crypto changes.
 
 ## Commands
 
@@ -75,13 +75,14 @@ cd firebase && firebase emulators:start            # local backend for the app
 - Info.plist is generated. Standard keys go in as `INFOPLIST_KEY_*` build settings, in both Debug and Release.
   - Custom keys go in `Config/App-Info.plist`, which is merged in:
     - `WAYKeychainAccessGroup` and `WAYInviteLandingURL` (from `INVITE_LANDING_URL` in Shared.xcconfig).
+    - `WAYPrivacyPolicyURL` and `WAYSupportURL` (from `PRIVACY_POLICY_URL` and `SUPPORT_URL`, empty by default; `AppLinks` reads them and Settings › About hides empty ones).
     - The `whereareyou://` URL scheme.
     - `UIBackgroundModes` (location, fetch) and `BGTaskSchedulerPermittedIdentifiers` (`<bundle id>.heartbeat`, which must match `SharingService.refreshTaskIdentifier`).
     - `FirebaseAppDelegateProxyEnabled = NO`: the AppDelegate hands FCM the APNs token itself.
   - The entitlements use `$(APS_ENVIRONMENT)` and `$(APP_ATTEST_ENVIRONMENT)`, which are `development` in Debug and `production` in Release.
 - `where-are-you/Preview Content/` is in `DEVELOPMENT_ASSET_PATHS`, so it is left out of archives. `friends.json` there is the fixture data. Its timestamps are relative (`updated_minutes_ago`).
 - `where-are-you/Resources/Localizable.xcstrings` is the app's string catalog (English source). Xcode fills it in when building in the IDE; `xcodebuild` doesn't. The extensions don't have catalogs yet.
-- Swift 6 language mode with complete concurrency checking. Code must also compile with Xcode 16 (Swift 6.0). Guard iOS 26-only APIs with `#if compiler(>=6.2)` plus `if #available(iOS 26, *)` (see `AddressLookup.swift` and `FriendDetailView.swift`).
+- Swift 6 language mode with complete concurrency checking. The minimum supported toolchain is Xcode 16.3 (Swift 6.1), matching the README. Guard iOS 26-only APIs with `#if compiler(>=6.2)` plus `if #available(iOS 26, *)` (see `AddressLookup.swift` and `FriendDetailView.swift`).
 - Firebase comes from SPM (`firebase-ios-sdk`, 12.x, pinned in `project.xcworkspace/xcshareddata/swiftpm/Package.resolved`).
 
 ## Backend configuration
@@ -90,7 +91,7 @@ cd firebase && firebase emulators:start            # local backend for the app
 - **Debug build, no `GoogleService-Info.plist`:** the local emulators (`firebase emulators:start` in `firebase/`), so the app runs straight from a clone.
 - **Plist present:** the real Firebase project. Drop the plist into `where-are-you/`; it's gitignored.
 - **Overrides:** `USE_FIREBASE_EMULATOR=1` forces the emulators, and `FIREBASE_EMULATOR_HOST` points a device at your Mac.
-- **Release build, no plist:** a "Not Configured" screen.
+- **Release build, no plist:** a "can't start" screen for users. Debug builds show the developer explanation instead.
 
 In emulator mode, Sign-in shows a "Sign In with Emulator Test Account" button, which sends the Auth emulator an unsigned JSON ID token, and account deletion skips the Apple steps.
 
@@ -141,10 +142,13 @@ Changing anything bound into the AAD, the HPKE `info` or the padding format brea
 - **Rules:** `firestore.rules` is the source of truth for the data model and who may read or write each path. Content is always a `SealedBox` map, so the rules only check its shape.
 - **Functions:** `functions/src` has:
   - `acceptInvite`: a transaction that checks expiry and own invites, caps friends at 100, creates the friendship and uses up the invite.
-  - `removeFriend` (`removeFriendship`).
+  - `removeFriend` (`removeFriendship`). Besides the friendship, shares and alert requests, it takes each person out of the other's `private/sharing` and `private/prefs` lists (only if those documents exist), so re-inviting someone never resumes sharing.
   - `deleteAccount` (`deleteUserData`).
   - `onNotificationEvent` relays a sealed alert event to the requester's devices, if they're still friends and the requester's preferences allow it, then deletes the event.
-  - `onAlertRequestCreated` tells the watched person, whatever their preferences.
+  - `onAlertRequestCreated` tells the watched person, whatever their preferences. Requests beyond 10 per requester per friend (`alertRequests.ts`, matching `AlertPlanner.maxRequestsPerFriend`) are deleted without a push.
+  - `onInviteCreated` keeps each person's newest 20 invites and deletes the rest (`invites.ts`).
+  - `onDeviceWritten` deletes other device documents holding the same FCM token, under any account (`devices.ts`). Its collection-group query needs the field override in `firestore.indexes.json`.
+  - `options.ts` sets `maxInstances` for every function, as a cost guard. `index.ts` imports it first.
   - Push construction lives in `pushMessages.ts`, as pure helpers with unit tests. The fallback text in each push must never contain private details.
   - The callables are all safe to retry.
 - **Project:** `.firebaserc` points at `demo-where-are-you`, an emulator-only project ID. Forks run `firebase use --add` for their own project.
@@ -162,12 +166,13 @@ Changing anything bound into the AAD, the HPKE `info` or the padding format brea
 - **Account deletion:** Apple re-authentication (`SystemAppleReauthenticator`), then revoking the Apple token, then the `deleteAccount` function, then removing the local key and signing out.
 - **Dependencies:** `App/AppDependencies.swift` builds the services and `.dependencies(_:)` puts them into the environment. Unit tests host the app, so `make()` uses fakes when `XCTestConfigurationFilePath` is set.
 - **Fakes:** `Debug/FakeServices.swift` (DEBUG only) has `FakeBackend`, which wires a `FakeAuthBackend`, a `FakeAccountBackend` (an actor, holding the fixture friends' keys) and an `InMemoryKeyStore` together. It also has `InMemorySharingAndAlerts`, `FixtureFriendsBackend`, `InMemoryGeofences`, `NoBackgroundLocation`, and the fake location and address services. UI tests select them with `UITEST_FAKE_SERVICES=1`. `UITEST_SESSION` (signedOut, newUser or ready) and `UITEST_LOCATION_AUTH` pick the state. `UITEST_RESET_STATE=1` wipes the app's UserDefaults, so `@AppStorage` flags such as the location primer don't leak between runs. UI tests repeat these strings because they run in another process.
+  - **Showcase:** `UITEST_SESSION=showcase` (`Debug/Showcase.swift`, friends in `Preview Content/showcase.json`) is the rich demo data for README screenshots: friends around SF in every state, sharing on, alerts both ways. Previews use it through `.previewDependencies()` and `.previewFriends()`. Keep the default `ready` data plain: UI tests assert its empty states.
 - **Location:** `LocationService` owns permission state and the user's position through the `LocationProvider` protocol (`CoreLocationProvider` in the app, `FakeLocationProvider` in tests).
   - `start()` never prompts. `requestPermission()` is called from `LocationPrimerView` (shown once, before the first map) or from the map banner's Allow button.
   - `MapScreen` starts and stops it from `scenePhase`.
 - **Friends:** `FriendsRepository` (`@MainActor`) streams `[Friend]` and carries the friend actions.
   - `LiveFriendsRepository` combines both listeners and saves the `FriendDirectory` for the notification extension. It loads each friend's key (and reloads it when their share's `senderKeyId` changes), pins first-use keys, and re-seals the user's profile for friends when either key changes. It keeps sharing with a changed key; `keyStatus == .changed` drives the warning.
-  - `FixtureFriendsRepository` is in-memory and editable, for previews and UI tests. Ethan's key in the fixture is "changed".
+  - `FixtureFriendsRepository` (`Debug/FixtureFriendsRepository.swift`, DEBUG only) is in-memory and editable, for previews and UI tests. Ethan's key in the fixture is "changed".
   - `FriendsStore` is created per account in `RootView`'s `SignedInView` (rebuilt for a different account via `.id(account.uid)`), not in `AppDependencies`.
 - **Invites in the app:**
   - `AddFriendView` invites with a Messages bubble (`MessageComposeView` with an `MSMessage` built by `Shared/InviteMessage.swift`), creates a copy-paste code, or accepts a code.
@@ -175,6 +180,13 @@ Changing anything bound into the AAD, the HPKE `info` or the padding format brea
 - **Messages extension:** `MessagesViewController` hosts `MessagesRootView`. `MessagesModel` loads the existing account and sends or accepts invite bubbles with `InviteFlow`. Signing in and setup only happen in the app.
 - **UI:** on iPhone, `MapScreen` puts `PeopleView` in a persistent bottom sheet; on iPad it's a side panel. Settings opens from the avatar button in `PeopleView`'s toolbar. The map's `selection` and `PeopleView`'s `navigationDestination(item:)` share one `selectedFriendID` binding. Pure map math lives in `MapGeometry`.
 - **Logging:** use the `Logger` categories in `App/Logging.swift`. Never log coordinates, names or other personal data.
+- **Errors:** never show `error.localizedDescription`. Show `UserFacingMessage.text(for:)` (in `Shared/`, built on WAYFirebase's `BackendFailure`) with `.errorAlert(title:_:)` (`Features/Common/ErrorAlert.swift`), and log the raw error.
+- **Offline:** Firestore writes only return once the server confirms them, so offline they wait forever and ignore cancellation. Never let a user action or background task wait on one unbounded:
+  - `withTimeout` (`Services/Timeout.swift`) stops waiting without stopping the write.
+  - `BackgroundTask.run` adds an expiration handler and a 25 s limit.
+  - Settings saves go through `PendingWrites`: the change shows straight away and `PendingSyncNotice` says it will sync later.
+  - Service listeners use `keepListening` (`Services/Listening.swift`), which subscribes again with backoff after an error.
+- **Sign-out cleanup:** `SessionModel.willSignOut` (network, at most 5 s) unregisters pushes; `didSignOut` runs `AppDependencies.clearLocalData`, which removes the friend directory, plus the pins after account deletion.
 
 ## Conventions
 
