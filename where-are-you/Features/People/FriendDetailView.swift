@@ -27,16 +27,13 @@ struct FriendDetailView: View {
             TimelineView(.everyMinute) { context in
                 details(for: friend, now: context.date)
             }
-            .navigationTitle(friend.displayName)
             .task(id: friend.location.map(AddressKey.init)) {
                 await loadAddress(for: friend.location)
             }
             .sheet(isPresented: $isCreatingAlert) {
                 CreateAlertView(
                     friend: friend,
-                    start: friend.location?.coordinate
-                        ?? locationService.userLocation?.coordinate
-                        ?? CLLocationCoordinate2D(latitude: 37.3349, longitude: -122.0090)
+                    start: friend.location?.coordinate ?? locationService.userLocation?.coordinate
                 )
             }
             .confirmationDialog("Remove \(friend.displayName)?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
@@ -46,14 +43,7 @@ struct FriendDetailView: View {
             } message: {
                 Text("You'll stop seeing each other, and any alerts either of you set are deleted. You can invite them again later.")
             }
-            .alert(
-                "Something Went Wrong",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-            ) {
-                Button("OK") {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert($errorMessage)
         } else {
             ContentUnavailableView(
                 "Not a Friend",
@@ -83,6 +73,8 @@ struct FriendDetailView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
+
+            PendingSyncNotice()
 
             if friend.keyStatus == .changed {
                 keyChangedSection(for: friend)
@@ -165,7 +157,7 @@ struct FriendDetailView: View {
                 do {
                     try friendsStore.acceptKeyChange(friend.id)
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = UserFacingMessage.text(for: error)
                 }
             }
         }
@@ -180,7 +172,7 @@ struct FriendDetailView: View {
             dismiss()
         } catch {
             Logger.friends.error("Removing a friend failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = String(localized: "Couldn't remove \(friend.displayName). \(error.localizedDescription)")
+            errorMessage = String(localized: "Couldn't remove \(friend.displayName). \(UserFacingMessage.text(for: error))")
         }
     }
 
@@ -229,23 +221,28 @@ private struct SharingSection: View {
             Toggle("Share My Location", isOn: Binding(
                 get: { sharing.settings.isSharing(with: friend.id) },
                 set: { isOn in
+                    // Before saving: offline, the upload that follows the save waits for a connection.
+                    if isOn {
+                        locationService.requestAlwaysAuthorization()
+                    }
                     Task {
                         do {
                             try await sharing.setSharing(isOn, with: friend.id)
-                            if isOn {
-                                locationService.requestAlwaysAuthorization()
-                            }
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = UserFacingMessage.text(for: error)
                         }
                     }
                 }
             ))
             .accessibilityIdentifier("shareWithFriendToggle")
         } footer: {
-            Text("\(friend.displayName) sees your location only while this is on.")
+            if sharing.settings.isSharing(with: friend.id), sharing.isThisDeviceActive, !locationService.authorization.allowsUpdates {
+                Text("Where Are You can't use your location, so \(friend.displayName) can't see where you are right now.")
+            } else {
+                Text("\(friend.displayName) sees your location only while this is on.")
+            }
         }
-        .errorAlert($errorMessage)
+        .errorAlert(title: "Couldn't Update Sharing", $errorMessage)
     }
 }
 
@@ -273,7 +270,7 @@ private struct FriendAlertsSection: View {
             } label: {
                 Label("Add Location Alert", systemImage: "bell.badge")
             }
-            .disabled(friend.identity == nil)
+            .disabled(friend.identity == nil || isAtAlertLimit)
             .accessibilityIdentifier("addLocationAlert")
 
             Toggle("Alerts from \(friend.displayName)", isOn: Binding(
@@ -307,7 +304,11 @@ private struct FriendAlertsSection: View {
         } header: {
             Text("Notify Me")
         } footer: {
-            Text("Get a notification when \(friend.displayName) arrives at or leaves a place. Swipe an alert to delete it.")
+            if isAtAlertLimit {
+                Text("You can set up to \(AlertPlanner.maxRequestsPerFriend) alerts on \(friend.displayName). Swipe one to delete it and add another.")
+            } else {
+                Text("Get a notification when \(friend.displayName) arrives at or leaves a place. Swipe an alert to delete it.")
+            }
         }
         .task(id: friend.id) {
             do {
@@ -315,10 +316,14 @@ private struct FriendAlertsSection: View {
                     setAlerts = alerts
                 }
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = UserFacingMessage.text(for: error)
             }
         }
-        .errorAlert($errorMessage)
+        .errorAlert(title: "Couldn't Update Alerts", $errorMessage)
+    }
+
+    private var isAtAlertLimit: Bool {
+        setAlerts.count >= AlertPlanner.maxRequestsPerFriend
     }
 
     private func run(_ action: @escaping () async throws -> Void) {
@@ -326,7 +331,7 @@ private struct FriendAlertsSection: View {
             do {
                 try await action()
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = UserFacingMessage.text(for: error)
             }
         }
     }
@@ -349,7 +354,7 @@ extension FriendRecord.Problem {
         switch self {
         case .waitingForProfile: String(localized: "Waiting for them to finish connecting.")
         case .keyUnavailable: String(localized: "Loading their encryption key.")
-        case .waitingForNewKey: String(localized: "Waiting for an update encrypted with your current keys.")
+        case .waitingForNewKey: String(localized: "Waiting for their next update.")
         case .unreadable: String(localized: "Their latest update couldn't be read.")
         }
     }
@@ -373,12 +378,43 @@ private struct AddressKey: Hashable {
 }
 
 #if DEBUG
-#Preview {
-    let dependencies = AppDependencies.preview
+#Preview("Verified, With Alerts") {
     NavigationStack {
-        FriendDetailView(friendID: "LSDLVJH234785")
+        FriendDetailView(friendID: Showcase.olivia)
     }
-    .dependencies(dependencies)
+    .previewDependencies()
     .previewFriends()
+}
+
+#Preview("Key Changed") {
+    NavigationStack {
+        FriendDetailView(friendID: Showcase.ethan)
+    }
+    .previewDependencies()
+    .previewFriends()
+}
+
+#Preview("Approximate") {
+    NavigationStack {
+        FriendDetailView(friendID: Showcase.sophia)
+    }
+    .previewDependencies()
+    .previewFriends()
+}
+
+#Preview("Not Sharing") {
+    NavigationStack {
+        FriendDetailView(friendID: Showcase.brett)
+    }
+    .previewDependencies()
+    .previewFriends()
+}
+
+#Preview("Connecting") {
+    NavigationStack {
+        FriendDetailView(friendID: Showcase.connecting.id)
+    }
+    .previewDependencies()
+    .previewFriends(FixtureFriendsRepository(friends: [Showcase.connecting]))
 }
 #endif

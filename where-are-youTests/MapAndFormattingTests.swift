@@ -45,6 +45,24 @@ struct MapGeometryTests {
         #expect(abs(expectedLatitude - losAngeles.latitude) < 1e-9)
     }
 
+    @Test func alertRadiusSliderCoversTheWholeRange() {
+        #expect(MapGeometry.alertRadius(atSliderPosition: 0) == AlertRequest.radiusRange.lowerBound)
+        #expect(MapGeometry.alertRadius(atSliderPosition: 1) == AlertRequest.radiusRange.upperBound)
+        #expect(MapGeometry.alertRadius(atSliderPosition: -1) == AlertRequest.radiusRange.lowerBound)
+    }
+
+    @Test(arguments: [100.0, 200, 450, 1_000, 2_500, 5_000])
+    func alertRadiusRoundTripsThroughTheSlider(radius: Double) {
+        #expect(MapGeometry.alertRadius(atSliderPosition: MapGeometry.sliderPosition(forAlertRadius: radius)) == radius)
+    }
+
+    @Test func alertRadiusUsesRoundSteps() {
+        for position in stride(from: 0.0, through: 1, by: 0.01) {
+            let radius = MapGeometry.alertRadius(atSliderPosition: position)
+            #expect(radius.truncatingRemainder(dividingBy: radius < 1_000 ? 50 : 250) == 0)
+        }
+    }
+
     @Test func focusedRegionWithoutSheetIsCentered() {
         let region = MapGeometry.region(focusing: losAngeles)
 

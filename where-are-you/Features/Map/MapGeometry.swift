@@ -4,6 +4,7 @@
 //
 
 import MapKit
+import WAYCore
 
 enum MapGeometry {
     /// The smallest rect containing every coordinate, at least `minimumMeters` across,
@@ -50,5 +51,21 @@ enum MapGeometry {
         let shift = base.span.latitudeDelta * coveredFraction / 2
         let center = CLLocationCoordinate2D(latitude: max(coordinate.latitude - shift, -85), longitude: coordinate.longitude)
         return MKCoordinateRegion(center: center, span: base.span)
+    }
+
+    /// The alert radius for a slider position from 0 to 1. The scale is logarithmic, so the
+    /// small radii most places need get most of the slider. Rounded to 50 m below 1 km and
+    /// 250 m above.
+    static func alertRadius(atSliderPosition position: Double, in range: ClosedRange<Double> = AlertRequest.radiusRange) -> Double {
+        let clamped = min(max(position, 0), 1)
+        let raw = range.lowerBound * pow(range.upperBound / range.lowerBound, clamped)
+        let step: Double = raw < 1_000 ? 50 : 250
+        return min(max((raw / step).rounded() * step, range.lowerBound), range.upperBound)
+    }
+
+    /// The slider position (0 to 1) for an alert radius. The inverse of `alertRadius(atSliderPosition:in:)`.
+    static func sliderPosition(forAlertRadius radius: Double, in range: ClosedRange<Double> = AlertRequest.radiusRange) -> Double {
+        let clamped = min(max(radius, range.lowerBound), range.upperBound)
+        return log(clamped / range.lowerBound) / log(range.upperBound / range.lowerBound)
     }
 }
