@@ -38,6 +38,8 @@ final class AlertService {
     private(set) var preferences = AlertPreferences()
     /// Allowed alerts beyond iOS's limit of monitored regions.
     private(set) var overLimitCount = 0
+    /// Preference changes waiting for a connection.
+    let pendingWrites: PendingWrites
 
     @ObservationIgnored private let accountProvider: AccountProvider
     @ObservationIgnored private let backend: AlertsBackend
@@ -55,12 +57,20 @@ final class AlertService {
     private static let statesKey = "alerts.states"
     static let eventLifetime: TimeInterval = 12 * 60 * 60
 
-    init(accountProvider: AccountProvider, backend: AlertsBackend, accounts: AccountBackend, geofences: GeofenceMonitoring, defaults: UserDefaults = .standard) {
+    init(
+        accountProvider: AccountProvider,
+        backend: AlertsBackend,
+        accounts: AccountBackend,
+        geofences: GeofenceMonitoring,
+        defaults: UserDefaults = .standard,
+        writeTimeout: Duration = .seconds(10)
+    ) {
         self.accountProvider = accountProvider
         self.backend = backend
         self.accounts = accounts
         self.geofences = geofences
         self.defaults = defaults
+        pendingWrites = PendingWrites(timeout: writeTimeout, logger: .alerts)
 
         // Listen from launch: a relaunch for a region event delivers it right away.
         eventsTask = Task { [weak self, geofences] in
@@ -89,23 +99,15 @@ final class AlertService {
 
         let uid = account.uid
         listeners.append(Task { [weak self, backend] in
-            do {
-                for try await preferences in backend.alertPreferences(of: uid) {
-                    self?.preferences = preferences
-                    await self?.sync()
-                }
-            } catch {
-                Logger.alerts.error("Alert preferences listener failed: \(error.localizedDescription, privacy: .public)")
+            await keepListening("Alert preferences", logger: .alerts, to: { backend.alertPreferences(of: uid) }) { preferences in
+                self?.preferences = preferences
+                await self?.sync()
             }
         })
         listeners.append(Task { [weak self, backend] in
-            do {
-                for try await documents in backend.alertRequests(on: uid) {
-                    self?.documents = documents
-                    await self?.sync()
-                }
-            } catch {
-                Logger.alerts.error("Alert requests listener failed: \(error.localizedDescription, privacy: .public)")
+            await keepListening("Alert requests", logger: .alerts, to: { backend.alertRequests(on: uid) }) { documents in
+                self?.documents = documents
+                await self?.sync()
             }
         })
     }
@@ -156,18 +158,25 @@ final class AlertService {
         states[event.id] = state
         guard AlertPlanner.shouldNotify(trigger: alert.request.trigger, previous: previous, current: state) else { return }
 
-        let task = BackgroundTask.begin("Send location alert")
-        defer { task.end() }
         do {
-            guard let account = try await accountProvider.load() else { return }
-            // Re-check at the moment of sending; the user may have changed their mind.
-            let preferences = self.account == nil ? try await backend.fetchAlertPreferences(of: account.uid) : preferences
-            guard preferences.allowsAlerts(from: alert.requesterUid) else { return }
-            let payload = try AlertPlanner.sealedEvent(for: alert, account: account, at: .now)
-            try await backend.postNotificationEvent(from: account.uid, to: alert.requesterUid, payload: payload, expiresAt: Date(timeIntervalSinceNow: Self.eventLifetime))
+            try await BackgroundTask.run("Send location alert") { [weak self] in
+                try await self?.sendEvent(for: alert)
+            }
+        } catch is TimeoutError {
+            // Offline: Firestore sends the queued event once there's a connection.
+            Logger.alerts.notice("Stopped waiting to send an alert")
         } catch {
             Logger.alerts.error("Sending an alert failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    private func sendEvent(for alert: MonitoredAlert) async throws {
+        guard let account = try await accountProvider.load() else { return }
+        // Re-check at the moment of sending; the user may have changed their mind.
+        let preferences = self.account == nil ? try await backend.fetchAlertPreferences(of: account.uid) : preferences
+        guard preferences.allowsAlerts(from: alert.requesterUid) else { return }
+        let payload = try AlertPlanner.sealedEvent(for: alert, account: account, at: .now)
+        try await backend.postNotificationEvent(from: account.uid, to: alert.requesterUid, payload: payload, expiresAt: Date(timeIntervalSinceNow: Self.eventLifetime))
     }
 
     // MARK: Requester side. Callers show errors.
@@ -215,13 +224,26 @@ final class AlertService {
         try await backend.deleteAlertRequest(id: id, on: account.uid)
     }
 
+    /// Applies the change straight away (the preferences listener confirms it). Undone if the
+    /// save fails; kept if it's only waiting for a connection.
     func updatePreferences(_ change: (inout AlertPreferences) -> Void) async throws {
         guard let account else { return }
+        let previous = preferences
         var updated = preferences
         change(&updated)
-        try await backend.saveAlertPreferences(updated, for: account.uid)
         preferences = updated
         await sync()
+        do {
+            try await pendingWrites.perform { [backend, updated, uid = account.uid] in
+                try await backend.saveAlertPreferences(updated, for: uid)
+            }
+        } catch {
+            if preferences == updated {
+                preferences = previous
+                await sync()
+            }
+            throw error
+        }
     }
 
     // MARK: Storage

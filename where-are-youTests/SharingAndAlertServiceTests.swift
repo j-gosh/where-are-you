@@ -8,6 +8,8 @@ import Testing
 import WAYCore
 @testable import where_are_you
 
+private struct Failure: Error {}
+
 private func isolatedDefaults() -> UserDefaults {
     let name = "tests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name) ?? .standard
@@ -31,11 +33,11 @@ struct SharingServiceTests {
     }
 
     /// A signed-in service whose friend list is just Olivia.
-    private func makeService(friendUIDs: Set<String> = ["olivia"]) async -> (SharingService, AccountProvider) {
+    private func makeService(friendUIDs: Set<String> = ["olivia"], writeTimeout: Duration = .seconds(10)) async -> (SharingService, AccountProvider) {
         let accounts = FakeAccountBackend(auth: auth)
         await accounts.setIdentity(oliviaKey.publicIdentity, for: "olivia")
         let provider = AccountProvider(auth: auth, accounts: accounts, keyStore: InMemoryKeyStore())
-        let service = SharingService(accountProvider: provider, backend: backend, friends: friends, accounts: accounts, background: background, deviceId: "phone", defaults: isolatedDefaults())
+        let service = SharingService(accountProvider: provider, backend: backend, friends: friends, accounts: accounts, background: background, deviceId: "phone", defaults: isolatedDefaults(), writeTimeout: writeTimeout)
         service.currentLocation = { [start] in (start, false) }
         provider.set(me)
         _ = await eventually { friends.hasFriendListener }
@@ -106,6 +108,47 @@ struct SharingServiceTests {
         await service.handleForeground(start, isApproximate: false)
 
         #expect(backend.writtenShares.map(\.recipientUid) == ["olivia"])
+    }
+
+    @Test func aReadingDuringASlowUploadIsThrottledAgainstIt() async throws {
+        let (service, _) = await makeService()
+        try await backend.saveSharingSettings(SharingSettings(isEnabled: true, friendUIDs: ["olivia"], activeDeviceId: "phone"), for: "me")
+        #expect(await eventually { service.settings.isEnabled })
+        backend.setOffline(true)
+
+        let first = Task { await service.handleForeground(start, isApproximate: false) }
+        #expect(await eventually { backend.writtenShares.count == 1 })
+        await service.handleForeground(location(metersNorth: 5, secondsLater: 5), isApproximate: false)
+
+        #expect(backend.writtenShares.count == 1)
+        backend.setOffline(false)
+        await first.value
+    }
+
+    @Test func offlineChangesShowStraightAwayAndSyncLater() async throws {
+        let (service, _) = await makeService(writeTimeout: .milliseconds(50))
+        backend.setOffline(true)
+
+        let change = Task { try await service.setSharing(true, with: "olivia") }
+
+        #expect(await eventually { service.pendingWrites.isWaiting })
+        #expect(service.settings.isSharing(with: "olivia"))
+        backend.setOffline(false)
+        try await change.value
+        #expect(await eventually { !service.pendingWrites.isWaiting })
+    }
+
+    @Test func aFailedChangeIsUndone() async throws {
+        let (service, _) = await makeService()
+        backend.failSaves(with: Failure())
+
+        await #expect(throws: Failure.self) {
+            try await service.setSharing(true, with: "olivia")
+        }
+
+        #expect(service.settings == .off)
+        #expect(!background.isMonitoring)
+        #expect(!service.pendingWrites.isWaiting)
     }
 
     @Test func signingOutStopsBackgroundMonitoring() async throws {
@@ -199,6 +242,20 @@ struct AlertServiceTests {
             #expect(alerts.isEmpty)
             break
         }
+    }
+
+    @Test func aFailedPreferenceChangeIsUndone() async throws {
+        let service = await makeService()
+        try await oliviaSetsAlert()
+        #expect(await eventually { await geofences.alerts["alert-1"] != nil })
+        backend.failSaves(with: Failure())
+
+        await #expect(throws: Failure.self) {
+            try await service.updatePreferences { $0.blockedAlertRequesters.insert("olivia") }
+        }
+
+        #expect(service.preferences == AlertPreferences())
+        #expect(await eventually { await geofences.alerts["alert-1"] != nil })
     }
 
     @Test func creatingAnAlertNeedsTheFriendsKey() async {

@@ -23,6 +23,8 @@ final class SharingService {
     private(set) var lastUploadDate: Date?
     private(set) var lastUploadFailed = false
     let deviceId: String
+    /// Settings changes waiting for a connection.
+    let pendingWrites: PendingWrites
 
     var isThisDeviceActive: Bool {
         settings.activeDeviceId == deviceId
@@ -59,7 +61,8 @@ final class SharingService {
         background: BackgroundLocationProviding,
         deviceId: String,
         policy: UploadPolicy = UploadPolicy(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        writeTimeout: Duration = .seconds(10)
     ) {
         self.accountProvider = accountProvider
         self.backend = backend
@@ -69,6 +72,7 @@ final class SharingService {
         self.deviceId = deviceId
         self.policy = policy
         self.defaults = defaults
+        pendingWrites = PendingWrites(timeout: writeTimeout, logger: .sharing)
 
         background.onLocation = { [weak self] location in
             Task { await self?.handleBackground(location) }
@@ -97,22 +101,14 @@ final class SharingService {
 
         let uid = account.uid
         listeners.append(Task { [weak self, backend] in
-            do {
-                for try await settings in backend.sharingSettings(of: uid) {
-                    self?.settings = settings
-                    self?.applySettings()
-                }
-            } catch {
-                Logger.sharing.error("Sharing settings listener failed: \(error.localizedDescription, privacy: .public)")
+            await keepListening("Sharing settings", logger: .sharing, to: { backend.sharingSettings(of: uid) }) { settings in
+                self?.settings = settings
+                self?.applySettings()
             }
         })
         listeners.append(Task { [weak self, friends] in
-            do {
-                for try await uids in friends.friendUIDs(of: uid) {
-                    self?.friendUIDs = uids
-                }
-            } catch {
-                Logger.sharing.error("Friends listener failed: \(error.localizedDescription, privacy: .public)")
+            await keepListening("Friends", logger: .sharing, to: { friends.friendUIDs(of: uid) }) { uids in
+                self?.friendUIDs = uids
             }
         })
     }
@@ -135,9 +131,14 @@ final class SharingService {
     }
 
     func handleBackground(_ location: UserLocation) async {
-        let task = BackgroundTask.begin("Share location")
-        defer { task.end() }
-        await upload(sharedLocation(location, isApproximate: background.isAccuracyReduced))
+        let shared = sharedLocation(location, isApproximate: background.isAccuracyReduced)
+        do {
+            try await BackgroundTask.run("Share location") { [weak self] in
+                await self?.upload(shared)
+            }
+        } catch {
+            Logger.sharing.notice("Stopped waiting for a background upload: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Background refresh: upload a fresh fix even without movement, so friends see the location
@@ -145,11 +146,21 @@ final class SharingService {
     func refreshInBackground() async {
         defer { scheduleRefresh() }
         guard defaults.bool(forKey: Self.uploadsFlagKey) else { return }
+        let location: UserLocation
         do {
-            let location = try await background.requestLocation()
-            await upload(sharedLocation(location, isApproximate: background.isAccuracyReduced))
+            location = try await background.requestLocation()
         } catch {
             Logger.sharing.error("Background refresh couldn't get a location: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        let shared = sharedLocation(location, isApproximate: background.isAccuracyReduced)
+        do {
+            // iOS ends the refresh when this returns, and an offline write would never finish.
+            try await withTimeout(BackgroundTask.defaultTimeout) { @MainActor [weak self] in
+                await self?.upload(shared)
+            }
+        } catch {
+            Logger.sharing.notice("Stopped waiting for a background refresh upload: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -180,23 +191,31 @@ final class SharingService {
     ///   - force: Skip the upload policy (the user just changed who they share with).
     ///   - recipients: Upload only to these friends, e.g. one just added.
     private func upload(_ location: SharedLocation, force: Bool = false, recipients: Set<String>? = nil) async {
+        var claimed: (previous: SharedLocation?, location: SharedLocation)?
         do {
             guard try await prepare(), let account, settings.uploads(from: deviceId) else { return }
             guard force || policy.shouldUpload(location, after: lastUploaded) else { return }
+            if recipients == nil {
+                // Claim the reading before waiting on the network, so readings that arrive
+                // meanwhile are throttled against it instead of uploading again.
+                claimed = (lastUploaded, location)
+                lastUploaded = location
+            }
             var targets = settings.friendUIDs.intersection(friendUIDs ?? [])
             if let recipients {
                 targets.formIntersection(recipients)
             }
             let shares = try LocationSharer.shares(for: location, account: account, recipients: try await identities(for: targets))
             try await backend.writeShares(shares, from: account.uid)
-            if recipients == nil {
-                lastUploaded = location
-            }
             lastUploadDate = .now
             lastUploadFailed = false
         } catch {
             Logger.sharing.error("Uploading the location failed: \(error.localizedDescription, privacy: .public)")
             lastUploadFailed = true
+            // Let the next reading try again.
+            if let claimed, lastUploaded == claimed.location {
+                lastUploaded = claimed.previous
+            }
         }
     }
 
@@ -270,11 +289,24 @@ final class SharingService {
         await uploadCurrentLocation()
     }
 
+    /// Shows the change straight away (the settings listener confirms it). Undone if the save
+    /// fails; kept if it's only waiting for a connection.
     private func save(_ updated: SharingSettings) async throws {
         guard let account else { return }
-        try await backend.saveSharingSettings(updated, for: account.uid)
+        let previous = settings
         settings = updated
         applySettings()
+        do {
+            try await pendingWrites.perform { [backend, uid = account.uid] in
+                try await backend.saveSharingSettings(updated, for: uid)
+            }
+        } catch {
+            if settings == updated {
+                settings = previous
+                applySettings()
+            }
+            throw error
+        }
     }
 
     private func uploadCurrentLocation(to recipients: Set<String>? = nil) async {

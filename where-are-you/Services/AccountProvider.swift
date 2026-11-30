@@ -59,16 +59,34 @@ func firstValue<Values: AsyncSequence>(of values: Values) async rethrows -> Valu
 
 /// Asks iOS for extra time to finish work that started in the background.
 @MainActor
-struct BackgroundTask {
-    private let identifier: UIBackgroundTaskIdentifier
+final class BackgroundTask {
+    /// iOS gives about 30 seconds; stop waiting a little before that.
+    static let defaultTimeout: Duration = .seconds(25)
 
-    static func begin(_ name: String) -> BackgroundTask {
-        BackgroundTask(identifier: UIApplication.shared.beginBackgroundTask(withName: name))
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+
+    private init() {}
+
+    /// Runs `work` with extra background time. Stops waiting for it after `timeout`, or sooner
+    /// if iOS ends the time early, and then throws. A Firestore write still in flight stays
+    /// queued and is sent the next time the app runs online.
+    static func run(_ name: String, timeout: Duration = defaultTimeout, _ work: @escaping @MainActor @Sendable () async throws -> Void) async throws {
+        let backgroundTask = BackgroundTask()
+        let running = Task { try await withTimeout(timeout, work) }
+        backgroundTask.identifier = UIApplication.shared.beginBackgroundTask(withName: name) {
+            // iOS suspends the app once this returns, so end the task now.
+            MainActor.assumeIsolated {
+                running.cancel()
+                backgroundTask.end()
+            }
+        }
+        defer { backgroundTask.end() }
+        try await running.value
     }
 
-    func end() {
-        if identifier != .invalid {
-            UIApplication.shared.endBackgroundTask(identifier)
-        }
+    private func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
     }
 }
