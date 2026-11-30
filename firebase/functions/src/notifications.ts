@@ -2,6 +2,7 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions/v2";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { keepWithinAlertRequestLimit } from "./alertRequests";
 import { friendshipId } from "./friendships";
 import { buildMessage, invalidTokens, sealedBoxJSON, shouldDeliver, type PushKind } from "./pushMessages";
 
@@ -39,7 +40,8 @@ export const onNotificationEvent = onDocumentCreated("notificationEvents/{eventI
 
 /**
  * Tells the watched person that a friend set an alert on them. Sent regardless of preferences:
- * people should always know who is watching for them.
+ * people should always know who is watching for them. Requests over the per-friend limit are
+ * deleted instead.
  */
 export const onAlertRequestCreated = onDocumentCreated("inboxes/{targetUid}/alertRequests/{alertId}", async (event) => {
   const snapshot = event.data;
@@ -52,7 +54,12 @@ export const onAlertRequestCreated = onDocumentCreated("inboxes/{targetUid}/aler
     logger.warn("Skipping a malformed alert request", { alertId: event.params.alertId });
     return;
   }
-  await sendToDevices(getFirestore(), event.params.targetUid, "alertRequest", requesterUid, box);
+  const db = getFirestore();
+  if (!(await keepWithinAlertRequestLimit(db, event.params.targetUid, event.params.alertId, requesterUid))) {
+    logger.warn("Deleted an alert request over the limit", { alertId: event.params.alertId });
+    return;
+  }
+  await sendToDevices(db, event.params.targetUid, "alertRequest", requesterUid, box);
 });
 
 async function sendToDevices(db: Firestore, toUid: string, kind: PushKind, fromUid: string, box: string): Promise<void> {

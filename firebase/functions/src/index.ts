@@ -1,3 +1,5 @@
+// First, so the global options apply to every function below.
+import "./options";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
@@ -6,6 +8,8 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { deleteUserData } from "./deleteUserData";
 import { acceptInviteFor, removeFriendship } from "./friendships";
 
+export { onDeviceWritten } from "./devices";
+export { onInviteCreated } from "./invites";
 export { onAlertRequestCreated, onNotificationEvent } from "./notifications";
 
 initializeApp();

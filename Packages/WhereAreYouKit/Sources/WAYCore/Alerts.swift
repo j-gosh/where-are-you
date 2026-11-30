@@ -98,6 +98,9 @@ public enum GeofenceState: String, Codable, Sendable {
 public enum AlertPlanner {
     /// iOS monitors at most 20 regions per app.
     public static let monitoringLimit = 20
+    /// How many alerts one person can set on one friend. The server deletes any beyond this
+    /// (MAX_ALERT_REQUESTS_PER_FRIEND in firebase/functions/src/alertRequests.ts).
+    public static let maxRequestsPerFriend = 10
 
     public struct Plan: Equatable, Sendable {
         /// Oldest first, within the limit.
