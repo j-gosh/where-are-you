@@ -4,6 +4,7 @@
 //
 
 import Messages
+import OSLog
 import SwiftUI
 import UIKit
 import WAYCore
@@ -21,6 +22,7 @@ struct AddFriendView: View {
 
     private struct ComposeRequest: Identifiable {
         let id = UUID()
+        let link: InviteLink
         let message: MSMessage
     }
 
@@ -100,19 +102,15 @@ struct AddFriendView: View {
                 AcceptInviteView(link: link)
             }
             .sheet(item: $compose) { request in
-                MessageComposeView(message: request.message) { _ in
+                MessageComposeView(message: request.message) { result in
                     compose = nil
+                    if result != .sent {
+                        Task { await withdraw(request.link) }
+                    }
                 }
                 .ignoresSafeArea()
             }
-            .alert(
-                "Couldn't Continue",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-            ) {
-                Button("OK") {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert(title: "Couldn't Continue", $errorMessage)
         }
     }
 
@@ -121,9 +119,24 @@ struct AddFriendView: View {
         defer { isCreating = false }
         do {
             let link = try await friendsStore.createInvite()
-            compose = ComposeRequest(message: try InviteMessage.make(for: link, landingURL: InviteMessage.landingURL()))
+            do {
+                compose = ComposeRequest(link: link, message: try InviteMessage.make(for: link, landingURL: InviteMessage.landingURL()))
+            } catch {
+                Task { await withdraw(link) }
+                throw error
+            }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingMessage.text(for: error)
+        }
+    }
+
+    /// The bubble was never sent, so nobody should be able to use its invite.
+    private func withdraw(_ link: InviteLink) async {
+        do {
+            try await friendsStore.deleteInvite(link)
+        } catch {
+            // Not worth interrupting the user: the invite expires on its own.
+            Logger.friends.error("Withdrawing an unsent invite failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -133,7 +146,14 @@ struct AddFriendView: View {
         do {
             inviteCode = try await friendsStore.createInvite()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = UserFacingMessage.text(for: error)
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    AddFriendView()
+        .previewFriends()
+}
+#endif

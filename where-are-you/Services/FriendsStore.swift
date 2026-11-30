@@ -65,6 +65,10 @@ final class FriendsStore {
         try await repository.createInvite()
     }
 
+    func deleteInvite(_ link: InviteLink) async throws {
+        try await repository.deleteInvite(link)
+    }
+
     func acceptInvite(_ link: InviteLink) async throws {
         try await repository.acceptInvite(link)
     }

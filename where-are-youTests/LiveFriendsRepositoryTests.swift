@@ -137,4 +137,13 @@ struct LiveFriendsRepositoryTests {
 
         #expect(await eventually { latest.friends?.first?.displayName == "Olivia" })
     }
+
+    @Test func withdrawingAnInviteDeletesIt() async throws {
+        let repository = LiveFriendsRepository(account: me, backend: backend, accounts: await makeAccounts(), pins: pins, directory: directory)
+        let link = try InviteLink(token: InviteLink.generateToken(), inviterKeyId: me.identity.publicIdentity.keyId, inviterName: nil)
+
+        try await repository.deleteInvite(link)
+
+        #expect(backend.deletedInvites == [link.token])
+    }
 }

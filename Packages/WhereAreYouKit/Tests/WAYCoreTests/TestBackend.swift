@@ -96,6 +96,11 @@ actor TestBackend: AccountBackend, FriendsBackend {
         invites[token]
     }
 
+    func deleteInvite(token: String) async throws {
+        guard invites[token]?.inviterUid == caller else { throw InviteError.expiredOrUsed }
+        invites[token] = nil
+    }
+
     func acceptInvite(token: String) async throws -> String {
         guard let invite = invites[token], invite.expiresAt > .now else { throw InviteError.expiredOrUsed }
         guard invite.inviterUid != caller else { throw InviteError.ownInvite }

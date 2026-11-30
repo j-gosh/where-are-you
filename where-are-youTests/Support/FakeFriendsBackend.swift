@@ -15,12 +15,14 @@ final class FakeFriendsBackend: FriendsBackend {
         /// recipient → sender → share the signed-in user published.
         var published: [String: [String: ShareDocument]] = [:]
         var removedFriends: [String] = []
+        var deletedInvites: [String] = []
     }
 
     private let state = Mutex(State())
 
     var publishedShares: [String: [String: ShareDocument]] { state.withLock { $0.published } }
     var removedFriends: [String] { state.withLock { $0.removedFriends } }
+    var deletedInvites: [String] { state.withLock { $0.deletedInvites } }
     var hasFriendListener: Bool { state.withLock { !$0.friendListeners.isEmpty } }
     /// True once something listens to both friendships and shares.
     var isListening: Bool { state.withLock { !$0.friendListeners.isEmpty && !$0.shareListeners.isEmpty } }
@@ -63,6 +65,10 @@ final class FakeFriendsBackend: FriendsBackend {
 
     func invite(token: String) async throws -> InviteDocument? {
         nil
+    }
+
+    func deleteInvite(token: String) async throws {
+        state.withLock { $0.deletedInvites.append(token) }
     }
 
     func acceptInvite(token: String) async throws -> String {

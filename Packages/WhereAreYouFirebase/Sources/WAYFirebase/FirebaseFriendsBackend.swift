@@ -99,6 +99,10 @@ public struct FirebaseFriendsBackend: FriendsBackend {
         return InviteDocument(inviterUid: inviterUid, inviterKeyId: inviterKeyId, expiresAt: expiresAt.dateValue())
     }
 
+    public func deleteInvite(token: String) async throws {
+        try await db.collection("invites").document(token).delete()
+    }
+
     public func acceptInvite(token: String) async throws -> String {
         do {
             let result = try await Functions.functions().httpsCallable("acceptInvite").call(["token": token])

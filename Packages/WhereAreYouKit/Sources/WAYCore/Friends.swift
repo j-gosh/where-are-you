@@ -93,6 +93,8 @@ public protocol FriendsBackend: Sendable {
 
     func createInvite(token: String, inviterUid: String, inviterKeyId: String, expiresAt: Date) async throws
     func invite(token: String) async throws -> InviteDocument?
+    /// Withdraws one of the user's own invites, e.g. one that was never sent.
+    func deleteInvite(token: String) async throws
     /// Becomes friends with the inviter and uses up the invite. Returns the inviter's uid.
     /// Throws `InviteError` for invites that can't be accepted.
     func acceptInvite(token: String) async throws -> String

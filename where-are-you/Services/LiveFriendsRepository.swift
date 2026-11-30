@@ -217,6 +217,10 @@ final class LiveFriendsRepository: FriendsRepository {
         try await inviteFlow.createInvite(for: account)
     }
 
+    func deleteInvite(_ link: InviteLink) async throws {
+        try await backend.deleteInvite(token: link.token)
+    }
+
     func acceptInvite(_ link: InviteLink) async throws {
         _ = try await inviteFlow.accept(link, as: account)
         // The flow pinned the inviter's key; pick that up before their key loads.
