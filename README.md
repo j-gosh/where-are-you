@@ -15,6 +15,26 @@ Built with SwiftUI, Swift 6, CryptoKit and Firebase. iOS 18 or later, iPhone and
 - **Security codes and key change warnings**, like Signal's safety numbers.
 - **Sign in with Apple**, plus full account deletion that also revokes the Apple token.
 
+## Screenshots
+
+These screens use the app's showcase demo data (see [Demo data and previews](#demo-data-and-previews)).
+
+| Map | People | Friend details and alerts |
+|---|---|---|
+| <img src="images/Signed%20In.png" width="250" alt="Map of the San Francisco Bay Area with friends' avatars and the People sheet"> | <img src="images/PeopleView.png" width="250" alt="People list with last-updated times, distances and a key-change warning"> | <img src="images/Verified,%20With%20Alerts.png" width="250" alt="Friend detail with address, directions, a sharing switch and location alerts"> |
+
+| Add a friend | Accept an invite | Security code |
+|---|---|---|
+| <img src="images/AddFriendView.png" width="250" alt="Add Friend screen with Messages invite and invite code options"> | <img src="images/AcceptInviteView.png" width="250" alt="Prompt to become friends with the person who sent the invite"> | <img src="images/SecurityCodeView.png" width="250" alt="60-digit security code to compare with a friend"> |
+
+| Create your profile | Location permission | Settings |
+|---|---|---|
+| <img src="images/Create.png" width="250" alt="Profile editor with name, color and emoji avatar"> | <img src="images/LocationPrimerView.png" width="250" alt="Explanation shown before asking for location access"> | <img src="images/SettingsView.png" width="250" alt="Settings for location sharing, notifications and alerts on you"> |
+
+| Waiting for your key | Avatars |
+|---|---|
+| <img src="images/KeyMissingView.png" width="250" alt="Screen shown while the encryption key syncs through iCloud Keychain"> | <img src="images/AvatarView.png" width="250" alt="Row of initials and emoji avatars in different colors"> |
+
 ## How the encryption works
 
 Each account has a Curve25519 identity key.
@@ -45,9 +65,23 @@ The code is in [`Packages/WhereAreYouKit/Sources/WAYCore`](Packages/WhereAreYouK
 | That someone set an alert on someone, and when one fired | Which place an alert is for, or whether it's "arrive" or "leave" |
 | Device push tokens and your notification preferences | The text of your notifications |
 
+### App Store privacy details
+
+The privacy manifest ([`PrivacyInfo.xcprivacy`](where-are-you/Resources/PrivacyInfo.xcprivacy)) and the App Store privacy label declare this data:
+
+| Data | What it is | Can the server read it? |
+|---|---|---|
+| User ID | Your account ID | Yes |
+| Device ID | Push tokens and a per-install ID, so alerts reach your devices | Yes |
+| Precise location | Locations you share, and the places in alerts | No, end-to-end encrypted |
+| Name | Your display name | No, end-to-end encrypted |
+| Other user content | Your avatar and alert place names | No, end-to-end encrypted |
+
+All of it is linked to your account, used only to make the app work, and never used for tracking or ads. The encrypted data is declared even though the server can't read it, so the label never understates what leaves your device. If you change the data model, update the manifest, this table and the label in App Store Connect together.
+
 ### Limitations of this design
 
-Read these before relying on the app for anything serious. This is a hobby project and hasn't had a security audit.
+Read these before relying on the app for anything serious. The design hasn't had an independent security audit yet.
 
 - **No forward secrecy.** Each account uses one long-lived key. If a private key leaks, anything the server stored for that person can be decrypted. Ciphertexts are replaced as locations update, but a server that kept copies could decrypt them later.
 - **Key compromise impersonation.** Someone holding your private key can make messages that appear to come from your friends, sent to you.
@@ -96,7 +130,9 @@ flowchart LR
 
 The Firestore data model and its access rules are documented in [`firebase/firestore.rules`](firebase/firestore.rules).
 
-## Getting started
+## Run your own copy
+
+Build Where Are You yourself, or run a fork against your own Firebase project.
 
 ### Requirements
 
@@ -108,7 +144,7 @@ The Firestore data model and its access rules are documented in [`firebase/fires
 You don't need a Firebase project for this. A Debug build without a `GoogleService-Info.plist` talks to the local emulators automatically.
 
 ```sh
-git clone https://github.com/ItsYaBoyJG/where-are-you.git
+git clone https://github.com/j-gosh/where-are-you.git
 cd where-are-you
 
 # Backend dependencies, and the functions build the emulator runs
@@ -133,7 +169,13 @@ To run on a device, copy `Config/Local.xcconfig.example` to `Config/Local.xcconf
 ```
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
 BUNDLE_ID_PREFIX = com.yourname
+
+# Optional: shown in Settings › About; rows are hidden while these are empty.
+PRIVACY_POLICY_URL = https:/$()/example.com/privacy
+SUPPORT_URL = mailto:support@example.com
 ```
+
+`$()` stops xcconfig from reading `//` as a comment.
 
 Don't pick a team in Xcode's Signing tab: Xcode would write it into the tracked project file. With automatic signing, Xcode registers the App IDs and capabilities on its first device build: Sign in with Apple, Push Notifications, App Attest, and Keychain Sharing for the app and both extensions.
 
@@ -156,7 +198,7 @@ Don't pick a team in Xcode's Signing tab: Xcode would write it into the tracked 
    firebase deploy --only firestore,functions
    ```
 
-Release builds without `GoogleService-Info.plist` show a "Not Configured" screen instead of crashing. In Debug builds, set `USE_FIREBASE_EMULATOR=1` in the scheme to use the emulators even with the plist present.
+Release builds without a usable `GoogleService-Info.plist` show a "can't start" screen instead of crashing (Debug builds explain what's missing). In Debug builds, set `USE_FIREBASE_EMULATOR=1` in the scheme to use the emulators even with the plist present.
 
 ## Testing
 
@@ -178,11 +220,23 @@ xcodebuild -project where-are-you.xcodeproj -scheme where-are-you \
 
 Pick a simulator you have installed (`xcrun simctl list devices available`), and always include `OS=` in the destination.
 
+### Demo data and previews
+
+Debug builds can run entirely on fake data, with no backend. In Xcode, open Product → Scheme → Edit Scheme → Run → Arguments and add these environment variables:
+
+| Variable | Value | Effect |
+|---|---|---|
+| `UITEST_FAKE_SERVICES` | `1` | In-memory fakes instead of Firebase and Core Location |
+| `UITEST_SESSION` | `showcase` | Signed in as "Alex Morgan", with friends around San Francisco, location sharing on, and alerts set in both directions |
+
+The showcase friends (`where-are-you/Preview Content/showcase.json`) cover every state the app shows: verified, checked-by-invite and changed security codes, approximate and stale locations, and a friend who doesn't share. The SwiftUI previews in each view use the same data. Other `UITEST_SESSION` values are `signedOut`, `newUser` and `ready` (the plainer data the UI tests use).
+
 ## Known limitations
 
 - **Untested end to end.** Push delivery, background relaunches and region monitoring need a real Firebase project, an APNs key and a physical device. They aren't covered by the automated tests.
 - **Background updates are best effort.** iOS decides when background refresh runs, and significant-change updates come about every 500 m. A stationary friend's "last updated" time can grow old.
-- **Alert limits.** iOS watches at most 20 regions per app. Alert requests sync to the watched person's phone the next time the app runs, usually within minutes.
+- **Alert limits.** iOS watches at most 20 regions per app, and each person can set at most 10 alerts on one friend. Alert requests sync to the watched person's phone the next time the app runs, usually within minutes.
+- **Invite limit.** Each person keeps at most 20 open invites; creating another deletes the oldest.
 - **Friend limit.** At most 100 friends per person, because each location update is encrypted once per friend.
 - **Push tokens.** Pushes use FCM registration tokens. Firebase 12 deprecates those in favour of an opt-in installation-ID model, and moving over is a follow-up.
 - **Not built yet:** map clustering, photo avatars, translations (the string catalog is in place), and artwork for the app and iMessage icons.

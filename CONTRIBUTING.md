@@ -4,7 +4,7 @@ Thanks for helping out! Bug reports, fixes and improvements are all welcome.
 
 ## Getting set up
 
-Follow [Getting started](README.md#getting-started). The quickest loop is the Firebase emulators plus the simulator: no Firebase project or Apple Developer account needed.
+Follow [Run your own copy](README.md#run-your-own-copy). The quickest loop is the Firebase emulators plus the simulator: no Firebase project or Apple Developer account needed.
 
 ## Before opening a pull request
 
