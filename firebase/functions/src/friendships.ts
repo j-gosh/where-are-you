@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp, type Firestore, type Query } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentReference, type Firestore, type Query } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
 /** Caps each person's friends, which bounds how many copies of each update a sharer writes. */
@@ -61,7 +61,8 @@ export async function acceptInviteFor(db: Firestore, uid: string, token: string)
 
 /**
  * Ends the friendship between `uid` and `friendUid`: deletes the friendship, what each shared
- * with the other, and the alerts each set on the other. Safe to repeat.
+ * with the other, and the alerts each set on the other, and takes each out of the other's
+ * sharing list and alert preferences. Safe to repeat.
  */
 export async function removeFriendship(db: Firestore, uid: string, friendUid: string): Promise<void> {
   for (const [owner, other] of [
@@ -70,9 +71,35 @@ export async function removeFriendship(db: Firestore, uid: string, friendUid: st
   ]) {
     await db.doc(`inboxes/${owner}/shares/${other}`).delete();
     await deleteQuery(db.collection(`inboxes/${owner}/alertRequests`).where("requesterUid", "==", other));
+    // Otherwise inviting them again later would quietly resume sharing with them.
+    await removeFromArrays(db.doc(`users/${owner}/private/sharing`), ["friendUIDs"], other);
+    await removeFromArrays(db.doc(`users/${owner}/private/prefs`), ["mutedAlertSenders", "blockedAlertRequesters"], other);
   }
   // Last, so a failed attempt can still be found and retried.
   await db.doc(`friendships/${friendshipId(uid, friendUid)}`).delete();
+}
+
+/**
+ * Removes `value` from array fields of a settings document, if it exists. Never creates one:
+ * the app can't read a settings document that's missing fields.
+ */
+async function removeFromArrays(ref: DocumentReference, fields: string[], value: string): Promise<void> {
+  const update: Record<string, FieldValue> = { updatedAt: FieldValue.serverTimestamp() };
+  for (const field of fields) {
+    update[field] = FieldValue.arrayRemove(value);
+  }
+  try {
+    await ref.update(update);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+  }
+}
+
+/** Firestore's gRPC NOT_FOUND, which `update` throws for a missing document. */
+function isNotFound(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === 5;
 }
 
 export function friendsOf(db: Firestore, uid: string): Query {

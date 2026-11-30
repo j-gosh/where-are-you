@@ -79,6 +79,15 @@ describe("deleteUserData", () => {
     }
   });
 
+  it("takes the user out of friends' sharing lists", async () => {
+    await db.doc("friendships/alice_bob").set({ members: ["alice", "bob"] });
+    await db.doc("users/bob/private/sharing").set({ isEnabled: true, friendUIDs: ["alice", "carol"], activeDeviceId: "phone" });
+
+    await deleteUserData(db, "alice");
+
+    expect((await db.doc("users/bob/private/sharing").get()).get("friendUIDs")).toEqual(["carol"]);
+  });
+
   it("can run again after everything is already gone", async () => {
     await deleteUserData(db, "alice");
     await deleteUserData(db, "alice");

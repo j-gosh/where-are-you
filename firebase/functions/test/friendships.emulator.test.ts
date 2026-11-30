@@ -115,7 +115,36 @@ describe("removeFriendship", () => {
     expect(await exists("inboxes/bob/alertRequests/r3")).toBe(true);
   });
 
-  it("succeeds when there's nothing to remove", async () => {
+  it("takes each out of the other's sharing list and alert preferences", async () => {
+    await db.doc("friendships/alice_bob").set({ members: ["alice", "bob"] });
+    await db.doc("users/alice/private/sharing").set({ isEnabled: true, friendUIDs: ["bob", "carol"], activeDeviceId: "phone" });
+    await db.doc("users/bob/private/prefs").set({
+      receiveAlerts: true,
+      mutedAlertSenders: ["alice"],
+      allowAlertsOnMe: true,
+      blockedAlertRequesters: ["alice", "carol"],
+    });
+
     await removeFriendship(db, "alice", "bob");
+
+    expect((await db.doc("users/alice/private/sharing").get()).data()).toMatchObject({
+      isEnabled: true,
+      friendUIDs: ["carol"],
+      activeDeviceId: "phone",
+    });
+    expect((await db.doc("users/bob/private/prefs").get()).data()).toMatchObject({
+      receiveAlerts: true,
+      mutedAlertSenders: [],
+      allowAlertsOnMe: true,
+      blockedAlertRequesters: ["carol"],
+    });
+  });
+
+  it("succeeds when there's nothing to remove, without creating settings", async () => {
+    await removeFriendship(db, "alice", "bob");
+
+    for (const path of ["users/alice/private/sharing", "users/alice/private/prefs", "users/bob/private/sharing", "users/bob/private/prefs"]) {
+      expect(await exists(path), path).toBe(false);
+    }
   });
 });
