@@ -112,3 +112,21 @@ struct MessagesRootView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Send Invite") {
+    MessagesRootView(model: .preview(state: .ready))
+}
+
+#Preview("Received Invite") {
+    MessagesRootView(model: .preview(state: .ready, inviterName: "Olivia Bennett"))
+}
+
+#Preview("Accepted") {
+    MessagesRootView(model: .preview(state: .ready, inviterName: "Olivia Bennett", acceptStatus: .accepted))
+}
+
+#Preview("Signed Out") {
+    MessagesRootView(model: .preview(state: .signedOut))
+}
+#endif

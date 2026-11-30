@@ -16,11 +16,19 @@ struct RootView: View {
             SessionRootView(makeFriendsRepository: dependencies.makeFriendsRepository)
                 .environment(session)
         } else {
+            #if DEBUG
             ContentUnavailableView(
                 "Not Configured",
                 systemImage: "gearshape.2",
-                description: Text("This build has no Firebase configuration. Add GoogleService-Info.plist to the where-are-you folder and rebuild. The README explains how.")
+                description: Text(verbatim: "This build has no usable Firebase configuration. Add GoogleService-Info.plist to the where-are-you folder and rebuild, or run the emulators. The README explains how.")
             )
+            #else
+            ContentUnavailableView(
+                "Where Are You Can't Start",
+                systemImage: "exclamationmark.triangle",
+                description: Text("Something is wrong with this copy of the app. Update or reinstall Where Are You from the App Store.")
+            )
+            #endif
         }
     }
 }
@@ -77,6 +85,7 @@ private struct SessionRootView: View {
                 Button("Try Again") { session.retry() }
                     .buttonStyle(.borderedProminent)
                 Button("Sign Out") { Task { await session.signOut() } }
+                    .disabled(session.isWorking)
             }
             .sessionErrorAlert()
         case .ready:
@@ -141,3 +150,35 @@ private struct SessionErrorAlert: ViewModifier {
         }
     }
 }
+
+#if DEBUG
+#Preview("Signed In") {
+    @Previewable @State var dependencies = AppDependencies.preview()
+    RootView(dependencies: dependencies)
+        .dependencies(dependencies)
+}
+
+#Preview("Signed Out") {
+    @Previewable @State var dependencies = AppDependencies.preview("signedOut")
+    RootView(dependencies: dependencies)
+        .dependencies(dependencies)
+}
+
+#Preview("New User") {
+    @Previewable @State var dependencies = AppDependencies.preview("newUser")
+    RootView(dependencies: dependencies)
+        .dependencies(dependencies)
+}
+
+#Preview("Not Configured") {
+    RootView(dependencies: AppDependencies(
+        session: nil,
+        locationService: LocationService(provider: StaticLocationProvider(authorization: .whenInUse)),
+        addressLookup: FixedAddressLookup(address: nil),
+        makeFriendsRepository: { _ in FixtureFriendsRepository(friends: []) },
+        sharing: nil,
+        alerts: nil,
+        push: nil
+    ))
+}
+#endif

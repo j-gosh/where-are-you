@@ -170,10 +170,8 @@ extension PresentationDetent {
 
 #if DEBUG
 #Preview {
-    let dependencies = AppDependencies.preview
     MapScreen()
-        .dependencies(dependencies)
+        .previewDependencies()
         .previewFriends()
-        .task { await dependencies.session?.run() }
 }
 #endif

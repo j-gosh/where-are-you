@@ -96,3 +96,15 @@ struct LocationStatusBanner: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    VStack(spacing: 12) {
+        LocationStatusBanner(status: .needsPermission, isAccuracyReduced: false, requestPermission: {})
+        LocationStatusBanner(status: .denied, isAccuracyReduced: false, requestPermission: {})
+        LocationStatusBanner(status: .restricted, isAccuracyReduced: false, requestPermission: {})
+        LocationStatusBanner(status: .unavailable, isAccuracyReduced: false, requestPermission: {})
+        LocationStatusBanner(status: .locating, isAccuracyReduced: true, requestPermission: {})
+    }
+}
+#endif

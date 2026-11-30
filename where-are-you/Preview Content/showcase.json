@@ -1,0 +1,98 @@
+{
+  "friends": [
+    {
+      "id": "showcase-olivia",
+      "display_name": "Olivia Bennett",
+      "avatar": { "emoji": null, "color": "orange" },
+      "key_status": "compared",
+      "location": {
+        "latitude": 37.759617,
+        "longitude": -122.426904,
+        "horizontal_accuracy": 10,
+        "is_approximate": false,
+        "updated_minutes_ago": 2
+      }
+    },
+    {
+      "id": "showcase-maya",
+      "display_name": "Maya Thompson",
+      "avatar": { "emoji": null, "color": "purple" },
+      "key_status": "invite",
+      "location": {
+        "latitude": 37.769421,
+        "longitude": -122.486214,
+        "horizontal_accuracy": 8,
+        "is_approximate": false,
+        "updated_minutes_ago": 1
+      }
+    },
+    {
+      "id": "showcase-noah",
+      "display_name": "Noah Sullivan",
+      "avatar": { "emoji": null, "color": "teal" },
+      "key_status": "compared",
+      "location": {
+        "latitude": 37.795490,
+        "longitude": -122.393690,
+        "horizontal_accuracy": 12,
+        "is_approximate": false,
+        "updated_minutes_ago": 6
+      }
+    },
+    {
+      "id": "showcase-ethan",
+      "display_name": "Ethan Carter",
+      "avatar": { "emoji": "🏀", "color": "blue" },
+      "key_status": "changed",
+      "location": {
+        "latitude": 37.804363,
+        "longitude": -122.271111,
+        "horizontal_accuracy": 25,
+        "is_approximate": false,
+        "updated_minutes_ago": 14
+      }
+    },
+    {
+      "id": "showcase-liam",
+      "display_name": "Liam Rodriguez",
+      "avatar": { "emoji": "🎸", "color": "green" },
+      "location": {
+        "latitude": 37.871523,
+        "longitude": -122.273042,
+        "horizontal_accuracy": 15,
+        "is_approximate": false,
+        "updated_minutes_ago": 22
+      }
+    },
+    {
+      "id": "showcase-sophia",
+      "display_name": "Sophia Nguyen",
+      "avatar": { "emoji": null, "color": "pink" },
+      "location": {
+        "latitude": 37.441883,
+        "longitude": -122.143019,
+        "horizontal_accuracy": 3000,
+        "is_approximate": true,
+        "updated_minutes_ago": 35
+      }
+    },
+    {
+      "id": "showcase-aria",
+      "display_name": "Aria Kim",
+      "avatar": { "emoji": "🌸", "color": "mint" },
+      "location": {
+        "latitude": 37.859094,
+        "longitude": -122.485250,
+        "horizontal_accuracy": 20,
+        "is_approximate": false,
+        "updated_minutes_ago": 95
+      }
+    },
+    {
+      "id": "showcase-brett",
+      "display_name": "Brett Cooper",
+      "avatar": { "emoji": null, "color": "indigo" },
+      "location": null
+    }
+  ]
+}

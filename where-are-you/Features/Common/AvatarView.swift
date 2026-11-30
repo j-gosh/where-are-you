@@ -16,7 +16,13 @@ struct AvatarView: View {
             .fill(avatar.color.color.gradient)
             .overlay {
                 Text(avatar.emoji ?? Self.initials(for: name))
-                    .font(.system(size: size * (avatar.emoji == nil ? 0.4 : 0.55), weight: .semibold, design: .rounded))
+                    .font(
+                        .system(
+                            size: size * (avatar.emoji == nil ? 0.4 : 0.55),
+                            weight: .semibold,
+                            design: .rounded
+                        )
+                    )
                     .foregroundStyle(.white)
                     .minimumScaleFactor(0.5)
             }
@@ -54,9 +60,40 @@ extension AvatarColor {
     }
 }
 
+#if DEBUG
 #Preview {
     HStack {
-        AvatarView(avatar: Avatar(emoji: nil, color: .orange), name: "Olivia Bennett")
-        AvatarView(avatar: Avatar(emoji: "🎸", color: .green), name: "Liam Rodriguez", size: 64)
+        AvatarView(
+            avatar: Avatar(emoji: nil, color: .orange),
+            name: "Olivia Bennett"
+        )
+        AvatarView(
+            avatar: Avatar(emoji: "🎸", color: .green),
+            name: "Liam Rodriguez",
+            size: 48
+        )
+        AvatarView(
+            avatar: Avatar(emoji: "🐼", color: .blue),
+            name: "Maya Thompson",
+            size: 64
+        )
+        AvatarView(
+            avatar: Avatar(emoji: "🦄", color: .pink),
+            name: "Sophia Nguyen",
+            size: 48
+        )
+        AvatarView(
+            avatar: Avatar(emoji: nil, color: .mint),
+            name: "Liam Rodriguez"
+        )
+        AvatarView(
+            avatar: Avatar(emoji: "🦁", color: .indigo),
+            name: "Maya Thompson"
+        )
+        AvatarView(
+            avatar: Avatar(emoji: nil, color: .teal),
+            name: "Sophia Nguyen"
+        )
     }
 }
+#endif

@@ -156,10 +156,22 @@ struct FriendRow: View {
 #if DEBUG
 #Preview {
     @Previewable @State var selection: Friend.ID?
-    let dependencies = AppDependencies.preview
     PeopleView(selection: $selection)
-        .dependencies(dependencies)
+        .previewDependencies()
         .previewFriends()
-        .task { await dependencies.session?.run() }
+}
+
+#Preview("No Friends") {
+    @Previewable @State var selection: Friend.ID?
+    PeopleView(selection: $selection)
+        .previewDependencies()
+        .previewFriends(FixtureFriendsRepository(friends: []))
+}
+
+#Preview("Couldn't Load") {
+    @Previewable @State var selection: Friend.ID?
+    PeopleView(selection: $selection)
+        .previewDependencies()
+        .previewFriends(.failing())
 }
 #endif

@@ -31,3 +31,10 @@ struct KeyMissingView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    KeyMissingView()
+        .previewDependencies()
+}
+#endif

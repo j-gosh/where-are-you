@@ -144,3 +144,19 @@ struct ProfileEditorView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+
+#if DEBUG
+#Preview("Create") {
+    NavigationStack {
+        ProfileEditorView(mode: .create, initialProfile: nil, suggestedName: Showcase.profile.displayName)
+    }
+    .previewDependencies("newUser")
+}
+
+#Preview("Edit") {
+    NavigationStack {
+        ProfileEditorView(mode: .edit, initialProfile: Showcase.profile)
+    }
+    .previewDependencies()
+}
+#endif

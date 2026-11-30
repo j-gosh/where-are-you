@@ -131,3 +131,16 @@ private struct Feature: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+#if DEBUG
+#Preview {
+    SignInView()
+        .previewDependencies("signedOut")
+}
+
+#Preview("Emulator") {
+    @Previewable @State var session = FakeBackend(scenario: "signedOut").makeSession(isUsingEmulator: true)
+    SignInView()
+        .environment(session)
+}
+#endif

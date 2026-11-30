@@ -39,3 +39,11 @@ struct LocationPrimerView: View {
         .frame(maxWidth: 500)
     }
 }
+
+#if DEBUG
+#Preview {
+    @Previewable @State var locationService = LocationService(provider: StaticLocationProvider(authorization: .notDetermined))
+    LocationPrimerView {}
+        .environment(locationService)
+}
+#endif

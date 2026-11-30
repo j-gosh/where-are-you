@@ -16,7 +16,8 @@ enum LaunchEnvironment {
     static let fakeServices = "UITEST_FAKE_SERVICES"
     /// "denied", "restricted", "notDetermined", or "always". Defaults to When In Use.
     static let locationAuthorization = "UITEST_LOCATION_AUTH"
-    /// "signedOut", "newUser" (signed in, no key or profile yet), or "ready" (the default).
+    /// "signedOut", "newUser" (signed in, no key or profile yet), "ready" (the default), or
+    /// "showcase" (ready, with the richer `Showcase` data for screenshots).
     static let session = "UITEST_SESSION"
     /// "1" clears the app's UserDefaults first, so state like the location primer doesn't
     /// carry over from earlier runs on the same simulator.
@@ -24,8 +25,9 @@ enum LaunchEnvironment {
 }
 
 extension AppDependencies {
-    static var preview: AppDependencies {
-        fake(environment: [:])
+    /// Fakes for previews. "showcase" by default, so they look like the real app in use.
+    static func preview(_ scenario: String = "showcase") -> AppDependencies {
+        fake(environment: [LaunchEnvironment.session: scenario])
     }
 
     static func fake(environment: [String: String]) -> AppDependencies {
@@ -39,38 +41,75 @@ extension AppDependencies {
         case "always": .always
         default: .whenInUse
         }
-        let backend = FakeBackend(scenario: environment[LaunchEnvironment.session] ?? "ready")
-        let accountProvider = AccountProvider(auth: backend.auth, accounts: backend.account, keyStore: backend.keyStore)
+        let scenario = environment[LaunchEnvironment.session] ?? "ready"
+        let isShowcase = scenario == "showcase"
         let deviceId = DeviceIdentity.current()
+        let backend = FakeBackend(scenario: scenario, deviceId: deviceId)
+        let accountProvider = AccountProvider(auth: backend.auth, accounts: backend.account, keyStore: backend.keyStore)
         return wire(
             session: backend.makeSession(),
             accountProvider: accountProvider,
             locationService: LocationService(provider: StaticLocationProvider(authorization: authorization)),
-            addressLookup: FixedAddressLookup(address: "1 Example Street, San Francisco"),
-            makeFriendsRepository: { _ in FixtureFriendsRepository.bundled() },
+            addressLookup: isShowcase ? ShowcaseAddressLookup() : FixedAddressLookup(address: "1 Example Street, San Francisco"),
+            makeFriendsRepository: { _ in isShowcase ? FixtureFriendsRepository.showcase() : FixtureFriendsRepository.bundled() },
             sharing: SharingService(
                 accountProvider: accountProvider,
                 backend: backend.sharingAndAlerts,
-                friends: FixtureFriendsBackend(),
+                friends: isShowcase ? FixtureFriendsBackend(friendIDs: Showcase.friendIDs) : FixtureFriendsBackend(),
                 accounts: backend.account,
                 background: NoBackgroundLocation(),
                 deviceId: deviceId
             ),
             alerts: AlertService(accountProvider: accountProvider, backend: backend.sharingAndAlerts, accounts: backend.account, geofences: InMemoryGeofences()),
-            push: PushService(registrar: nil, deviceId: deviceId, accountProvider: accountProvider)
+            push: PushService(registrar: nil, deviceId: deviceId, accountProvider: accountProvider),
+            pins: InMemoryPinnedKeyStore(),
+            directory: InMemoryFriendDirectoryStore()
         )
     }
 }
 
 extension View {
-    /// Fixture friends for previews of views below the signed-in root.
+    /// The fake services for a session scenario (see `LaunchEnvironment.session`), with the
+    /// session and location running, for previews of views below the root.
+    func previewDependencies(_ scenario: String = "showcase") -> some View {
+        modifier(PreviewDependencies(scenario: scenario))
+    }
+
+    /// The showcase friends, for previews of views below the signed-in root.
     func previewFriends() -> some View {
-        modifier(PreviewFriends())
+        previewFriends(.showcase())
+    }
+
+    /// Other friends, e.g. none or a failing list, for previews of those states.
+    func previewFriends(_ repository: FixtureFriendsRepository) -> some View {
+        modifier(PreviewFriends(repository: repository))
+    }
+}
+
+private struct PreviewDependencies: ViewModifier {
+    @State private var dependencies: AppDependencies
+
+    init(scenario: String) {
+        _dependencies = State(initialValue: .preview(scenario))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .dependencies(dependencies)
+            .task {
+                // So friend rows and details show distances.
+                dependencies.locationService.start()
+                await dependencies.session?.run()
+            }
     }
 }
 
 private struct PreviewFriends: ViewModifier {
-    @State private var store = FriendsStore(repository: FixtureFriendsRepository.bundled())
+    @State private var store: FriendsStore
+
+    init(repository: FixtureFriendsRepository) {
+        _store = State(initialValue: FriendsStore(repository: repository))
+    }
 
     func body(content: Content) -> some View {
         content
@@ -90,7 +129,8 @@ struct FakeBackend {
     let reauthenticator = FakeAppleReauthenticator()
     let sharingAndAlerts = InMemorySharingAndAlerts()
 
-    init(scenario: String) {
+    /// `deviceId` is only used by "showcase", which makes it the device sharing the location.
+    init(scenario: String, deviceId: String? = nil) {
         switch scenario {
         case "signedOut":
             auth = FakeAuthBackend(signedInAs: nil)
@@ -98,21 +138,41 @@ struct FakeBackend {
         case "newUser":
             auth = FakeAuthBackend(signedInAs: Self.testUID)
             account = FakeAccountBackend(auth: auth)
-        default:
+        case "showcase":
             auth = FakeAuthBackend(signedInAs: Self.testUID)
             let key = IdentityKey.generate()
-            try? keyStore.save(key, for: Self.testUID)
-            let profile = Profile(displayName: "Test User", avatar: Avatar(emoji: nil, color: .teal))
-            let box = try? Sealing.seal(profile, from: key, senderUid: Self.testUID, to: key.publicIdentity, recipientUid: Self.testUID)
-            // Fixture friends' keys too, so sharing and alerts can seal for them.
-            var identities = FixtureFriendsBackend.identities
-            identities[Self.testUID] = key.publicIdentity
-            account = FakeAccountBackend(
+            account = Self.readyAccount(auth: auth, keyStore: keyStore, key: key, profile: Showcase.profile, friendIdentities: Showcase.identities)
+            Showcase.seed(sharingAndAlerts, account: Account(uid: Self.testUID, identity: key, profile: Showcase.profile), deviceId: deviceId)
+        default:
+            auth = FakeAuthBackend(signedInAs: Self.testUID)
+            account = Self.readyAccount(
                 auth: auth,
-                identities: identities,
-                profileBoxes: box.map { [Self.testUID: $0] } ?? [:]
+                keyStore: keyStore,
+                key: .generate(),
+                profile: Profile(displayName: "Test User", avatar: Avatar(emoji: nil, color: .teal)),
+                friendIdentities: FixtureFriendsBackend.identities
             )
         }
+    }
+
+    /// An account that's already set up: its key on this device, its profile published.
+    private static func readyAccount(
+        auth: FakeAuthBackend,
+        keyStore: InMemoryKeyStore,
+        key: IdentityKey,
+        profile: Profile,
+        friendIdentities: [String: PublicIdentity]
+    ) -> FakeAccountBackend {
+        try? keyStore.save(key, for: testUID)
+        let box = try? Sealing.seal(profile, from: key, senderUid: testUID, to: key.publicIdentity, recipientUid: testUID)
+        // Fixture friends' keys too, so sharing and alerts can seal for them.
+        var identities = friendIdentities
+        identities[testUID] = key.publicIdentity
+        return FakeAccountBackend(
+            auth: auth,
+            identities: identities,
+            profileBoxes: box.map { [testUID: $0] } ?? [:]
+        )
     }
 
     func makeSession(isUsingEmulator: Bool = false) -> SessionModel {
@@ -298,19 +358,30 @@ final class StaticLocationProvider: LocationProvider {
     }
 }
 
-/// Friendships for the fixture friends in Preview Content/friends.json.
+/// Friendships for the fixture friends in Preview Content/friends.json (or showcase.json).
 struct FixtureFriendsBackend: FriendsBackend {
-    static let friendIDs: Set<String> = [
+    static let fixtureFriendIDs: Set<String> = [
         "QW345DVJjdfe", "LSDLVJH234785", "3247DSVR324", "PWEIR234235235",
         "8234800DFLEV2345", "798237498DFBRE34", "0234870928374787", "808080283409JLHSJB",
     ]
 
     static var identities: [String: PublicIdentity] {
-        Dictionary(uniqueKeysWithValues: friendIDs.compactMap { id in FriendFixture.fixtureIdentity(for: id).map { (id, $0) } })
+        identities(of: fixtureFriendIDs)
+    }
+
+    static func identities(of ids: Set<String>) -> [String: PublicIdentity] {
+        Dictionary(uniqueKeysWithValues: ids.compactMap { id in FriendFixture.fixtureIdentity(for: id).map { (id, $0) } })
+    }
+
+    let friendIDs: Set<String>
+
+    init(friendIDs: Set<String> = Self.fixtureFriendIDs) {
+        self.friendIDs = friendIDs
     }
 
     func friendUIDs(of uid: String) -> AsyncThrowingStream<Set<String>, Error> {
-        AsyncThrowingStream { $0.yield(Self.friendIDs) }
+        let friendIDs = friendIDs
+        return AsyncThrowingStream { $0.yield(friendIDs) }
     }
 
     func incomingShares(for uid: String) -> AsyncThrowingStream<[ShareDocument], Error> {
@@ -321,6 +392,7 @@ struct FixtureFriendsBackend: FriendsBackend {
     func publishProfile(_ box: SealedBox, from uid: String, to friendUid: String) async throws {}
     func createInvite(token: String, inviterUid: String, inviterKeyId: String, expiresAt: Date) async throws {}
     func invite(token: String) async throws -> InviteDocument? { nil }
+    func deleteInvite(token: String) async throws {}
     func acceptInvite(token: String) async throws -> String { throw InviteError.expiredOrUsed }
     func removeFriend(_ friendUid: String) async throws {}
 }
@@ -336,12 +408,65 @@ final class InMemorySharingAndAlerts: SharingBackend, AlertsBackend {
         var settingsListeners: [String: [AsyncThrowingStream<SharingSettings, Error>.Continuation]] = [:]
         var preferenceListeners: [String: [AsyncThrowingStream<AlertPreferences, Error>.Continuation]] = [:]
         var requestListeners: [(filter: @Sendable (AlertRequestDocument) -> Bool, continuation: AsyncThrowingStream<[AlertRequestDocument], Error>.Continuation)] = []
+        var isOffline = false
+        var waitingForServer: [CheckedContinuation<Void, Never>] = []
+        var saveFailure: (any Error)?
     }
 
     private let state = Mutex(State())
 
     var writtenShares: [OutgoingShare] { state.withLock { $0.writtenShares } }
     var postedEvents: [(from: String, to: String)] { state.withLock { $0.events } }
+
+    /// Like Firestore offline: saves apply locally and tell listeners straight away, but don't
+    /// return until back online.
+    func setOffline(_ isOffline: Bool) {
+        let waiting = state.withLock { state in
+            state.isOffline = isOffline
+            let waiting = isOffline ? [] : state.waitingForServer
+            if !isOffline {
+                state.waitingForServer = []
+            }
+            return waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    /// Makes settings and preference saves fail, without changing anything, while set.
+    func failSaves(with error: (any Error)?) {
+        state.withLock { $0.saveFailure = error }
+    }
+
+    private func checkSaveFailure() throws {
+        if let error = state.withLock({ $0.saveFailure }) {
+            throw error
+        }
+    }
+
+    private func serverConfirmation() async {
+        await withCheckedContinuation { continuation in
+            let isOnline = state.withLock { state in
+                if state.isOffline {
+                    state.waitingForServer.append(continuation)
+                }
+                return !state.isOffline
+            }
+            if isOnline {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Data to start with. Call before anything listens; listeners aren't told.
+    func seed(settings: SharingSettings, preferences: AlertPreferences, requests: [AlertRequestDocument], for uid: String) {
+        state.withLock { state in
+            state.settings[uid] = settings
+            state.preferences[uid] = preferences
+            for request in requests {
+                state.requests[request.id] = request
+            }
+        }
+    }
 
     // MARK: SharingBackend
 
@@ -360,15 +485,18 @@ final class InMemorySharingAndAlerts: SharingBackend, AlertsBackend {
     }
 
     func saveSharingSettings(_ settings: SharingSettings, for uid: String) async throws {
+        try checkSaveFailure()
         let listeners = state.withLock { state in
             state.settings[uid] = settings
             return state.settingsListeners[uid] ?? []
         }
         listeners.forEach { $0.yield(settings) }
+        await serverConfirmation()
     }
 
     func writeShares(_ shares: [OutgoingShare], from uid: String) async throws {
         state.withLock { $0.writtenShares.append(contentsOf: shares) }
+        await serverConfirmation()
     }
 
     // MARK: AlertsBackend
@@ -426,11 +554,13 @@ final class InMemorySharingAndAlerts: SharingBackend, AlertsBackend {
     }
 
     func saveAlertPreferences(_ preferences: AlertPreferences, for uid: String) async throws {
+        try checkSaveFailure()
         let listeners = state.withLock { state in
             state.preferences[uid] = preferences
             return state.preferenceListeners[uid] ?? []
         }
         listeners.forEach { $0.yield(preferences) }
+        await serverConfirmation()
     }
 
     func postNotificationEvent(from fromUid: String, to toUid: String, payload: SealedBox, expiresAt: Date) async throws {

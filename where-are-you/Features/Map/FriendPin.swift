@@ -26,3 +26,17 @@ struct FriendPin: View {
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
+
+#if DEBUG
+#Preview {
+    let now = Date.now
+    // Fresh, selected, and stale (dimmed).
+    HStack(spacing: 24) {
+        ForEach([Showcase.olivia, Showcase.ethan, Showcase.aria], id: \.self) { id in
+            if let friend = Showcase.friend(id), let location = friend.location {
+                FriendPin(friend: friend, location: location, isSelected: id == Showcase.ethan, now: now)
+            }
+        }
+    }
+}
+#endif
