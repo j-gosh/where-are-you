@@ -132,7 +132,8 @@ final class LiveFriendsRepository: FriendsRepository {
                 if let sharedKeyId, sharedKeyId != known.keyId, identityRequests[uid] != sharedKeyId {
                     fetchIdentity(of: uid, requestedFor: sharedKeyId)
                 }
-            } else if identityRequests[uid] == nil {
+            } else if identityRequests[uid] == nil || (sharedKeyId != nil && identityRequests[uid] != sharedKeyId) {
+                // Not loaded yet: fetch once, and again when their share names a key.
                 fetchIdentity(of: uid, requestedFor: sharedKeyId ?? "")
             }
         }
@@ -142,8 +143,14 @@ final class LiveFriendsRepository: FriendsRepository {
         identityRequests[uid] = keyId
         Task { [weak self, accounts] in
             do {
-                // nil: they haven't published a key (yet). Their share will prompt another try.
-                guard let identity = try await accounts.publicIdentity(of: uid) else { return }
+                guard let identity = try await accounts.publicIdentity(of: uid) else {
+                    // They haven't published a key yet. The next friends or shares change
+                    // tries again.
+                    if self?.identityRequests[uid] == keyId {
+                        self?.identityRequests[uid] = nil
+                    }
+                    return
+                }
                 await self?.didLoad(identity, for: uid)
             } catch {
                 Logger.friends.error("Loading a friend's key failed: \(error.localizedDescription, privacy: .public)")

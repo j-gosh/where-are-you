@@ -120,4 +120,21 @@ struct LiveFriendsRepositoryTests {
         #expect(backend.removedFriends == ["olivia"])
         #expect(try pins.pins(for: "me")["olivia"] == nil)
     }
+
+    @Test func aFriendWithoutAKeyYetLoadsOnceTheyShare() async throws {
+        let accounts = FakeAccountBackend(auth: auth)
+        let repository = LiveFriendsRepository(account: me, backend: backend, accounts: accounts, pins: pins, directory: directory)
+        let (latest, task) = await observe(repository)
+        defer { task.cancel() }
+        backend.sendFriends(["olivia"])
+        backend.sendShares([])
+        #expect(await eventually { latest.friends?.count == 1 })
+        // Let the first key lookup find nothing.
+        try await Task.sleep(for: .milliseconds(50))
+
+        await accounts.setIdentity(oliviaKey.publicIdentity, for: "olivia")
+        backend.sendShares([try oliviasShare()])
+
+        #expect(await eventually { latest.friends?.first?.displayName == "Olivia" })
+    }
 }
